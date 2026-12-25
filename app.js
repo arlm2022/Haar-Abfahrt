@@ -61,20 +61,22 @@ const walk = () => S.walk[START.id] ?? null;
 
 // ---------- Daten laden ----------
 const MVG = 'https://www.mvg.de/api/bgw-pt/v3/';
+const early = window.haarStart || {};         // von start.js schon gestellte Abfragen: einmal verwendet und nur, wenn sie frisch sind
 const getJson = async (url, wait = 15000) => {
-  const r = await fetch(url, {signal: AbortSignal.timeout(wait), credentials: 'omit', cache: 'no-store'});
+  const e = Date.now() - early.at < 10000 && early[url]; delete early[url];
+  const r = await (e || fetch(url, {signal: AbortSignal.timeout(wait), credentials: 'omit', cache: 'no-store'}));
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 };
 // Eine Quelle: behält bei Fehlern die letzten Daten und wartet dann immer länger.
 function source(every, max, load) {
-  const q = {data: null, at: 0, fails: 0, next: 0, busy: false, tried: 0};
+  const q = {data: null, at: 0, fails: 0, next: 0, busy: false, tried: 0, old: false};
   q.run = async force => {
     if (q.busy || !force && Date.now() < q.next) return;
     q.busy = true; q.tried = Date.now();
     try {
       const d = await load();
-      q.data = d; q.at = Date.now(); q.fails = 0;
+      q.data = d; q.at = Date.now(); q.fails = 0; q.old = false;
     } catch (e) {
       console.warn('Laden fehlgeschlagen:', e.message);
       q.fails++;
@@ -214,6 +216,7 @@ let shown = [];                              // Züge, deren Ankunft gerade ange
 
 // ---------- Umstieg ----------
 const stale = q => q.fails > 0;
+const dated = q => stale(q) || q.old;         // old: nach einer Pause im Hintergrund, die neue Antwort steht noch aus
 const src = (live, at, old) => old ? `Stand ${hm(at)}` : live ? '<span class="live">live</span>' : 'laut Fahrplan';
 // Abweichung vom Fahrplan: +2 Min oder −1 Min, vorgelesen als „2 Minuten später“ oder „1 Minute früher“
 const abw = (t, unit) => `<span aria-hidden="true">${t.late > 0 ? '+' : '−'}${Math.abs(t.late)}${unit}</span><span class="sr">${Math.abs(t.late)} Minute${Math.abs(t.late) > 1 ? 'n' : ''} ${t.late > 0 ? 'später' : 'früher'}</span>`;
@@ -327,7 +330,7 @@ const arrival = c => {
   const m = zielRide.get(rideKey(S.dir, s));
   return {t: s.d + (m ?? DIRS[S.dir].min) * MIN, ca: m == null ? 'ca. ' : '', name: DIRS[S.dir].name, kurz: DIRS[S.dir].kurz};
 };
-const connSrc = c => src(c.live, Math.min(...active().map(q => q.at).filter(Boolean)), active().some(stale));
+const connSrc = c => src(c.live, Math.min(...active().map(q => q.at).filter(Boolean)), active().some(dated));
 const change = c => c.x < KNAPP ? `<span class="late">Knapper Umstieg, ${c.x} Min</span>` : `${c.x} Min Umstieg`;
 
 const grund = t => t.info ? `<em class="why">${esc(t.info)}</em>` : '';
@@ -335,7 +338,7 @@ const grund = t => t.info ? `<em class="why">${esc(t.info)}</em>` : '';
 // mehr: aufgeklappte Verbindung, je Fahrt mit Planzeit, Fahrzeit und Datenquelle
 function trackHtml(c, mehr) {
   const z = arrival(c), w = S.back ? null : walk(), {A, B} = c;
-  const at = Math.min(...active().map(q => q.at).filter(Boolean)), old = active().some(stale);
+  const at = Math.min(...active().map(q => q.at).filter(Boolean)), old = active().some(dated);
   const leg = (t, to, ca) => mehr ? `<em class="leg">${[t.late && `geplant ${hm(t.p)}`, to && `${ca || ''}${minute(to) - minute(t.d)} Min Fahrt`, src(t.live, at, old)].filter(Boolean).join(', ')}</em>` : '';
   const small = mehr && !S.back ? (A.late ? `<span class="late">${lateMin(A)}</span>` : '') : A.small, end = mehr ? '' : `<small>${connSrc(c)}</small>`;
   return (w == null ? '' : `<li class="gap weg"><b>${hm(c.leave)}</b><span class="los">${goText(c.A.d)}</span><small>${w} Min zu Fuß</small></li>`) +
@@ -486,14 +489,14 @@ async function askAlt(force) {
   try {
     const d = await getJson(`${MVG}routes?originStationGlobalId=${S.back ? z : START.id}&destinationStationGlobalId=${S.back ? START.id : z}&routingDateTime=${encodeURIComponent(new Date(at).toISOString())}&routingDateTimeIsArrival=false&transportTypes=${altArt === 'b' ? 'SBAHN,' : ''}UBAHN,TRAM,BUS,REGIONAL_BUS,BAHN`);
     if (!Array.isArray(d)) throw new Error('unerwartete Antwort');
-    q.data = d; q.at = Date.now(); q.fails = 0; q.next = q.at + ALT_ALLE;
+    q.data = d; q.at = Date.now(); q.fails = 0; q.old = false; q.next = q.at + ALT_ALLE;
   } catch (e) { console.warn('Andere Wege:', e.message); q.fails++; q.next = Date.now() + Math.min(15 * MIN, MIN * 2 ** q.fails); }
   q.busy = false; render();
 }
 const wohin = x => esc(x.line === '241' ? x.dest.split(',')[0] : x.dest);
 const wege = n => n ? `${n} Umstieg${n > 1 ? 'e' : ''}` : 'Ohne Umstieg';
 function altTrack(r) {
-  const w = S.back ? null : walk(), at = ALT.get(altKey()), old = at.fails > 0, L = r.legs;
+  const w = S.back ? null : walk(), at = ALT.get(altKey()), old = dated(at), L = r.legs;
   let h = w == null ? '' : `<li class="gap weg"><b>${hm(r.dep - (w + 1) * MIN)}</b><span class="los">${goText(r.dep)}</span><small>${w} Min zu Fuß</small></li>`;
   let t = r.dep, ort = '';                   // ort: Name des Halts, an dem man gerade steht
   L.forEach((l, i) => {
@@ -514,7 +517,7 @@ function altRow(r, sArr) {
   const diff = sArr == null ? '' : minute(sArr) - minute(r.arr);
   return `<li><button class="row" data-k="${esc(k)}" aria-expanded="${on}"><span class="t">${hm(r.dep)}${one.late && r.dep === one.d ? lateTxt(one) : ''}${dayNote(r.dep)}${S.back || walk() == null ? `<small>${inMin(r.dep)}</small>` : `<small>los ${hm(r.dep - (walk() + 1) * MIN)}</small>`}</span>` +
     `<span class="m">${r.rides.map(badgeAlt).join('<span class="to" aria-hidden="true">→</span>')}<small>${wege(r.rides.length - 1)}, ${r.legs[0].line ? '' : `zu Fuß bis ${esc(one.from)}, `}${esc(one.line)} nach ${wohin(one)}</small></span>` +
-    `<span class="r"><span class="an"><span class="sr">Ankunft </span>${hm(r.arr)}</span>${diff ? `<small>${Math.abs(diff)} Min ${diff > 0 ? 'früher' : 'später'}</small>` : ''}<small>${src(r.live, q.at, q.fails > 0)}</small></span></button>` +
+    `<span class="r"><span class="an"><span class="sr">Ankunft </span>${hm(r.arr)}</span>${diff ? `<small>${Math.abs(diff)} Min ${diff > 0 ? 'früher' : 'später'}</small>` : ''}<small>${src(r.live, q.at, dated(q))}</small></span></button>` +
     (on ? `<ol class="track mehr" role="list" aria-label="Weg um ${hm(r.dep)} Uhr">${altTrack(r)}</ol>` : '') + '</li>';
 }
 function renderAlt(first) {
@@ -771,7 +774,8 @@ function render() {
   $('track').hidden = !first;
   $('sConn').hidden = !rows; setRows('conn', rows && `<ul class="rows">${rows}</ul>`);
   const ok = active().map(q => q.at).filter(Boolean);
-  $('upd').textContent = ok.length ? `Stand ${hm(Math.min(...ok))} Uhr${stale(news) ? ', MVG-Meldungen nicht abrufbar' : ''}` : '';
+  const wait = active().some(q => q.old && !q.fails);
+  $('upd').textContent = ok.length ? `${wait ? 'Lädt, ' : ''}Stand ${hm(Math.min(...ok))}${wait ? '' : ' Uhr'}${stale(news) ? ', MVG-Meldungen nicht abrufbar' : ''}` : '';
   $('wxAt').textContent = wx.at ? `Wetter von ${hm(wx.at)} Uhr` : '';
   renderNotices();
   renderAlt(first);
@@ -779,6 +783,8 @@ function render() {
   renderWarnings();
   renderWeather();
   askRoutes();
+  document.body.classList.toggle('back', S.back);
+  document.body.classList.toggle('lade', !first && ($('goh').textContent === 'Lädt …' || $('gop').textContent.endsWith('berechnet …')));   // hält den Platz frei
   document.documentElement.style.overflowAnchor = openRow || warnMoved ? 'none' : '';
   const n = rowTop(); if (n !== y && y >= 0 && y < innerHeight && n != null) scrollBy(0, n - y);
 }
@@ -863,7 +869,7 @@ const risk = v => has(v) && v >= RISIKO_AB ? `<span class="risk">${num(v)} %</sp
 let drawn = '', H = [], P = [], D = [];
 function renderWeather() {
   const d = wx.data;
-  if (!d) { $('wxMsg').textContent = wx.fails ? 'Wetterdaten gerade nicht verfügbar.' : 'Wetter wird geladen …'; return; }
+  if (!d) { $('wxMsg').classList.toggle('lade', !wx.fails); $('wxMsg').textContent = wx.fails ? 'Wetterdaten gerade nicht verfügbar.' : 'Wetter wird geladen …'; return; }
   const key = [wx.at, minute(Date.now() - Date.now() % HOUR)].join();
   if (key === drawn) return;
   drawn = key;
@@ -942,7 +948,19 @@ $('ref').onclick = async () => {
   await poll(true);
   $('ref').disabled = false; $('refT').textContent = 'Aktualisieren';
 };
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); poll(); } });
+// Zurück aus dem Hintergrund oder über „Zurück“: alles, was älter als eine Minute ist, sofort neu laden.
+// Bis die Antwort da ist, steht an den alten Zeiten ihr Stand und nicht „live“.
+function wake() {
+  if (document.hidden) return;
+  const now = Date.now();
+  for (const q of [bus, train, busHaar, later, ...Object.values(from), wx, news, ...AREAS.map(a => a.q), ...ALT.values()]) {
+    if (q.data && now - q.at > MIN) q.old = true;
+    if (now - (q.tried || 0) > MIN) q.next = 0;
+  }
+  poll(); render();
+}
+document.addEventListener('visibilitychange', wake);
+addEventListener('pageshow', e => { if (e.persisted) wake(); });
 addEventListener('online', () => { for (const q of [bus, train, busHaar, later, from.m, from.v, wx, news, ...AREAS.map(a => a.q)]) if (q.fails) q.next = 0; ALT.clear(); poll(); render(); });
 let last = -1;
 setInterval(() => {
@@ -950,5 +968,5 @@ setInterval(() => {
   if (minute(Date.now()) !== last) { last = minute(Date.now()); render(); }
   poll();
 }, 1000);
-render(); poll();
+poll(); render();                             // erst abfragen, dann zeichnen
 })();
