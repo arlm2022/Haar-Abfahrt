@@ -23,7 +23,7 @@ const span = m => m < 60 ? `${m} Min` : `${Math.floor(m / 60)} Std${m % 60 ? ` $
 const inMin = t => { const m = left(t); return m <= 0 ? 'jetzt' : m < 60 ? `in ${m} Min` : `in ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} Std`; };
 const dayNote = t => F.day.format(t) === F.day.format(Date.now()) ? '' : `<small>${F.wd.format(t)}</small>`;
 
-// ---------- Haltestellen und Einstellungen ----------
+// ---------- Haltestelle und Einstellungen ----------
 const HAAR = 'de:09184:2140';
 // Beide Richtungen: 241 zu Haar (S), dann S-Bahn. min = Fahrzeit ab Haar (S), falls die Routenauskunft
 // zu einem Zug nichts liefert (Fahrplan Mo 28.12.2026 vormittags, S4 und S6 gleich); wird mit „ca.“ angezeigt.
@@ -33,29 +33,21 @@ const DIRS = {
     halte: ['de:09184:2140', 'de:09184:2130', 'de:09162:920', 'de:09162:910', 'de:09162:900', 'de:09162:5', 'de:09162:4', 'de:09162:3', 'de:09162:2', 'de:09162:1']},
   v: {ort: 'Vaterstetten', ziel: 'de:09175:4000', name: 'Vaterstetten', kurz: 'Vaterstetten', min: 3, halte: ['de:09184:2140', 'de:09175:4000']},
 };
-// Nur Haltestellen mit 241 zu Haar (S); am Bürgerhaus hält sie nur Richtung Taufkirchen.
-const STOPS = {
-  'de:09184:2165': 'Freibadstraße',
-  'de:09184:2160': 'Leibstraße',
-  'de:09184:2167': 'Wasserburger Straße',
-};
+const START = {id: 'de:09184:2165', name: 'Freibadstraße'};
 const KNAPP = 5;                             // unter 5 Min: „Knapper Umstieg“
 const KEY = 'haar-abfahrt';
 const intIn = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
-const S = {dir: 'm', stop: '', walk: {}, change: 3, ride: {}};
+const S = {dir: 'm', walk: {}, change: 3, ride: {}};
 try {
   const o = JSON.parse(localStorage.getItem(KEY)) || {};
   if (Object.hasOwn(DIRS, o.dir)) S.dir = o.dir;
-  if (Object.hasOwn(STOPS, o.stop)) S.stop = o.stop;
   if (intIn(o.change, 1, 15)) S.change = o.change;
-  for (const id of Object.keys(STOPS)) {
-    if (intIn(o.walk?.[id], 0, 60)) S.walk[id] = o.walk[id];
-    const r = o.ride?.[id];
-    if (r && intIn(r.min, 1, 90) && r.at > 0) S.ride[id] = {min: r.min, at: r.at};
-  }
+  if (intIn(o.walk?.[START.id], 0, 60)) S.walk[START.id] = o.walk[START.id];
+  const r = o.ride?.[START.id];
+  if (r && intIn(r.min, 1, 90) && r.at > 0) S.ride[START.id] = {min: r.min, at: r.at};
 } catch { /* Speicher gesperrt oder kaputt: ohne gespeicherte Einstellungen weiter */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* egal */ } };
-const walk = () => S.walk[S.stop] ?? null;
+const walk = () => S.walk[START.id] ?? null;
 
 // ---------- Daten laden ----------
 const MVG = 'https://www.mvg.de/api/bgw-pt/v3/';
@@ -66,18 +58,14 @@ const getJson = async (url, wait = 15000) => {
 };
 // Eine Quelle: behält bei Fehlern die letzten Daten und wartet dann immer länger.
 function source(every, max, load) {
-  const q = {data: null, at: 0, fails: 0, next: 0, busy: false, gen: 0, tried: 0};
-  q.reset = () => { q.gen++; Object.assign(q, {data: null, at: 0, fails: 0, next: 0, busy: false}); };
+  const q = {data: null, at: 0, fails: 0, next: 0, busy: false, tried: 0};
   q.run = async force => {
     if (q.busy || !force && Date.now() < q.next) return;
-    const gen = q.gen;
     q.busy = true; q.tried = Date.now();
     try {
       const d = await load();
-      if (gen !== q.gen) return;
       q.data = d; q.at = Date.now(); q.fails = 0;
     } catch (e) {
-      if (gen !== q.gen) return;
       console.warn('Laden fehlgeschlagen:', e.message);
       q.fails++;
     }
@@ -106,7 +94,7 @@ const deps = (d, keep) => list(d).map(toDep).filter(x => Number.isFinite(x.p) &&
 
 // 241 läuft bei der MVG als REGIONAL_BUS, nicht als BUS.
 const bus = source(45e3, 10 * MIN, async () =>
-  deps(await getJson(`${MVG}departures?globalId=${S.stop}&limit=30&transportTypes=REGIONAL_BUS`), x => x.line === '241'));
+  deps(await getJson(`${MVG}departures?globalId=${START.id}&limit=30&transportTypes=REGIONAL_BUS`), x => x.line === '241'));
 const train = source(45e3, 10 * MIN, async () =>
   deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=30&transportTypes=SBAHN`), x => x.line === 'S4' || x.line === 'S6'));
 
@@ -149,8 +137,8 @@ async function ask(l, pause, work) {
 }
 function askRoutes() {
   if (document.hidden || !navigator.onLine) return;
-  const id = S.stop, known = S.ride[id];
-  if (id && (!known || Date.now() - known.at > 7 * 24 * HOUR)) {
+  const id = START.id, known = S.ride[id];
+  if (!known || Date.now() - known.at > 7 * 24 * HOUR) {
     const b = bus.data?.find(x => toHaar(x) && !x.off && x.p > Date.now());
     if (b) ask(lookup.ride, 0, async () => {
       const hit = (await legs(id, HAAR, 'REGIONAL_BUS', b.p - MIN)).find(x => x.line === '241');
@@ -202,7 +190,7 @@ const grund = t => t.info ? `<em class="why">${esc(t.info)}</em>` : '';
 function trackHtml(c) {
   const z = arrival(c.s), w = walk();
   return (w == null ? '' : `<li class="gap"><b>${hm(c.leave)}</b><span>Losgehen</span><small>${w} Min zu Fuß</small></li>`) +
-    `<li class="l241"><b>${hm(c.b.d)}</b><span>${esc(STOPS[S.stop])}</span><small>${badge('241')} ${c.b.late ? `<span class="late">${lateMin(c.b)}</span>` : `${S.ride[S.stop].min} Min Fahrt`}</small>${grund(c.b)}</li>` +
+    `<li class="l241"><b>${hm(c.b.d)}</b><span>${esc(START.name)}</span><small>${badge('241')} ${c.b.late ? `<span class="late">${lateMin(c.b)}</span>` : `${S.ride[START.id].min} Min Fahrt`}</small>${grund(c.b)}</li>` +
     `<li class="gap"><b>${hm(c.a)}</b><span>Haar (S)</span><small>${change(c)}</small></li>` +
     `<li class="l${esc(c.s.line)}"><b>${hm(c.s.d)}</b><span>${gleis(c.s) || 'Abfahrt'}</span><small>${badge(c.s.line)} ${c.s.late ? `<span class="late">${lateMin(c.s)}</span> ` : ''}nach ${esc(c.s.end || c.s.to)}</small>${grund(c.s)}</li>` +
     (z ? `<li><b>${z.ca ? '<small>ca.</small>' : ''}${hm(z.t)}</b><span>${DIRS[S.dir].name}</span><small>${connSrc(c)}</small></li>`
@@ -278,15 +266,12 @@ function render() {
   const now = Date.now(), ort = DIRS[S.dir].ort, w = walk();
   $('clock').textContent = hm(now); $('date').textContent = F.top.format(now);
   for (const b of $('dir').children) b.setAttribute('aria-pressed', b.dataset.v === S.dir);
-  $('stop').value = S.stop;
-  $('ctl').classList.toggle('ask', !S.stop);
-  $('walk').hidden = !S.stop; $('chg').hidden = !S.stop;
   $('walkO').textContent = w == null ? 'offen' : w + ' Min'; $('chgO').textContent = S.change + ' Min';
   $('walk').children[1].disabled = w == null || w <= 0;
   shown = [];
 
   // Störungen je Quelle getrennt
-  const L = [], mvg = [bus, train].filter(q => (q !== bus || S.stop) && stale(q)), at = mvg.filter(q => q.data).map(q => q.at);
+  const L = [], mvg = [bus, train].filter(stale), at = mvg.filter(q => q.data).map(q => q.at);
   if (mvg.length) L.push('Fahrplandaten der MVG gerade nicht erreichbar. ' + (at.length ? `Angezeigt werden Daten von ${hm(Math.min(...at))} Uhr.` : ''));
   if (stale(wx)) L.push('Wetterdaten gerade nicht erreichbar. ' + (wx.data ? `Angezeigt werden Daten von ${hm(wx.at)} Uhr.` : ''));
   const lost = L.map(t => `<p>${t}</p>`).join('');
@@ -294,31 +279,30 @@ function render() {
   $('lost').hidden = !L.length;
 
   let first = null, rows = '';
-  if (!S.stop) headline('Haltestelle wählen', 'Dann erscheinen hier der Bus 241 und der passende Umstieg. Die Auswahl bleibt nur in diesem Browser.');
-  else {
-    const B = reachable(toHaar), ride = S.ride[S.stop]?.min;
+  {
+    const B = reachable(toHaar), ride = S.ride[START.id]?.min;
     if (!bus.data || !train.data) headline(bus.fails || train.fails ? 'Keine Daten' : 'Lädt …', '');
     else if (!B.some(b => !b.off)) headline('Keine 241 gefunden', B.length ? 'Alle gemeldeten Fahrten fallen aus.' : 'Zurzeit sind keine Fahrten zu Haar (S) gemeldet.');
     else if (!ride) {
       const b = B.find(x => !x.off);
-      headline(lead(b.d), `241 um ${hm(b.d)} ab ${STOPS[S.stop]}. ${lookup.ride.fails ? 'Der Umstieg lässt sich gerade nicht berechnen, die Fahrzeit fehlt.' : 'Umstieg wird berechnet …'}`, goText(b.d));
+      headline(lead(b.d), `241 um ${hm(b.d)} ab ${START.name}. ${lookup.ride.fails ? 'Der Umstieg lässt sich gerade nicht berechnen, die Fahrzeit fehlt.' : 'Umstieg wird berechnet …'}`, goText(b.d));
     } else {
       const C = B.map(b => ({b, c: b.off ? null : connect(b, ride)}));
       first = C.find(x => x.c)?.c;
       if (first) {
         const off = B.filter(b => b.off && b.p < first.b.p);
         headline(lead(first.b.d),
-          off.map(b => `241 um ${hm(b.p)} fällt aus. `).join('') + `241 um ${hm(first.b.d)} ab ${STOPS[S.stop]}, dann ${first.s.line} um ${hm(first.s.d)}.` + (first.why ? ' ' + first.why : ''), goText(first.b.d));
+          off.map(b => `241 um ${hm(b.p)} fällt aus. `).join('') + `241 um ${hm(first.b.d)} ab ${START.name}, dann ${first.s.line} um ${hm(first.s.d)}.` + (first.why ? ' ' + first.why : ''), goText(first.b.d));
         $('track').innerHTML = trackHtml(first);
         const rest = C.filter(x => x.c !== first && (x.c || x.b.off)).slice(0, 4);
         shown = [first.s, ...rest.filter(x => x.c).map(x => x.c.s)];
         rows = rest.map(x => connRow(x.b, x.c)).join('');
-      } else headline('Kein Anschluss gefunden', `241 um ${hm(B.find(b => !b.off).d)} ab ${STOPS[S.stop]}, danach ist keine S-Bahn Richtung ${ort} gemeldet.`);
+      } else headline('Kein Anschluss gefunden', `241 um ${hm(B.find(b => !b.off).d)} ab ${START.name}, danach ist keine S-Bahn Richtung ${ort} gemeldet.`);
     }
   }
   $('track').hidden = !first;
   $('sConn').hidden = !rows; $('conn').innerHTML = rows && `<ul class="rows">${rows}</ul>`;
-  const ok = [S.stop && bus.at, train.at].filter(Boolean);
+  const ok = [bus.at, train.at].filter(Boolean);
   $('upd').textContent = ok.length ? `Fahrplan von ${hm(Math.min(...ok))} Uhr${wx.at ? `, Wetter von ${hm(wx.at)} Uhr` : ''}${stale(news) ? '. MVG-Meldungen nicht abrufbar' : ''}` : '';
   renderNotices();
   renderWeather();
@@ -454,11 +438,9 @@ $('dlgX').onclick = () => $('dlg').close();
 $('dlg').onclick = e => { if (e.target === $('dlg')) $('dlg').close(); };
 
 // ---------- Bedienung und Takt ----------
-$('stop').innerHTML = '<option value="" disabled>Bitte wählen</option>' + Object.entries(STOPS).map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
-$('stop').onchange = e => { S.stop = e.target.value; save(); bus.reset(); lookup.ride = {next: 0, fails: 0, busy: false}; render(); poll(); };
 $('walk').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  S.walk[S.stop] = Math.min(60, Math.max(0, (walk() ?? 0) + +b.dataset.d)); save(); render();
+  S.walk[START.id] = Math.min(60, Math.max(0, (walk() ?? 0) + +b.dataset.d)); save(); render();
 };
 $('chg').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -469,7 +451,7 @@ $('dir').onclick = e => { const b = e.target.closest('button'); if (b) { S.dir =
 function poll(force) {
   if (document.hidden) return;                // im Hintergrund wird nichts geladen
   wxNext();
-  return Promise.all([S.stop && bus.run(force), train.run(force), wx.run(force), news.run(force)]);
+  return Promise.all([bus.run(force), train.run(force), wx.run(force), news.run(force)]);
 }
 let lastRef = 0;
 $('ref').onclick = async () => {

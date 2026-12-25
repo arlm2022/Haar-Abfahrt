@@ -13,7 +13,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans
 h1,h2,h3,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
 .clock,.go h1,.los,h2,.nr,.ln,.track b,.rows .t,.wx b,.strip b{font-family:var(--din);font-weight:700}
 h2{font-size:26px;line-height:1.15;text-wrap:balance}
-button,select{font:inherit;color:inherit;min-height:44px;border-radius:10px;cursor:pointer}
+button{font:inherit;color:inherit;min-height:44px;border-radius:10px;cursor:pointer}
 :focus-visible{outline:3px solid var(--go);outline-offset:2px;box-shadow:0 0 0 2px #12151c}
 [hidden]{display:none!important}
 
@@ -50,9 +50,7 @@ section{padding-block:28px}
 section+section,.duo>section{border-top:1px solid var(--rule)}
 .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 24px;margin-bottom:18px}
 .ctl{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}
-.ctl label,.step{display:flex;align-items:center;gap:10px}
-.ctl select{background:var(--fill);border:1px solid var(--rule);padding:0 12px;max-width:100%}
-.ctl>label{flex-wrap:wrap}
+.step{display:flex;align-items:center;gap:10px}
 .step button{width:44px;border:1px solid var(--rule);background:var(--fill);font-size:20px;line-height:1}
 .step{flex:none}.step output{min-width:58px;text-align:center;font-weight:600}
 .seg{background:var(--fill);margin-bottom:20px}.seg [aria-pressed=true]{background:var(--field);color:#fff}
@@ -111,7 +109,6 @@ footer .w{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-betwee
 
 .msg{color:var(--soft);padding:6px 0}
 .lost p+p{margin-top:4px}
-.ask select{border:2px solid var(--bus)}
 .step button:disabled{opacity:.4;cursor:default}
 footer a{color:inherit}
 
@@ -128,9 +125,8 @@ dialog{width:100%;margin:auto 0 0;border-radius:18px 18px 0 0}.dlg{padding:20px 
 section{padding-block:24px}h2{font-size:23px}
 .first{display:flex;flex-direction:column}.first .track{order:-1;margin-bottom:22px}
 .first .ctl{border-top:1px solid var(--rule);padding-top:16px;justify-content:space-between}.first .ctl:has(~.track[hidden]){border-top:0;padding-top:0}
-.first .ctl label{width:100%;justify-content:space-between}
 .first .step{flex:1 1 140px;flex-wrap:wrap;justify-content:space-between;gap:4px}.step span{flex-basis:100%}.first .step output{min-width:44px}
-.step button{width:48px;min-height:48px}.ctl select{min-height:48px}
+.step button{width:48px;min-height:48px}
 .seg{position:fixed;z-index:5;inset:auto 0 0 0;width:auto;margin:0;border-radius:0;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--rule)}
 .seg button{flex:1;min-height:52px;background:var(--fill);padding:6px 8px}
 .track{display:block;margin:2px 0 0 7px}
