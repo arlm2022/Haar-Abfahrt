@@ -8,8 +8,8 @@
 --ink:#12151c;--soft:#59606e;--act:#0b2f9c;--focus:#12151c;--gap:#fff;
 /* Das Schild */
 --board:#0b2f9c;--on:#fff;--lift:#ffffff24;--line:#ffffff59;--ring:#12151c;--sel:#fff;--sel-ink:#12151c;--note:#fff;--note-ink:#12151c;--note-soft:#59606e;
-/* Linien, nur für Linien */
---l241:#3a64f2;--s4:#d4002a;--s6:#007f4f;
+/* Linien, nur für Linien; --lx: alle anderen Linien */
+--l241:#3a64f2;--s4:#d4002a;--s6:#007f4f;--lx:#4d5565;
 /* Zustände: orange = Zeit oder Gleis geändert, rot = Ausfall und Störung */
 --late:#a55200;--alarm:#b00020;
 /* Amtliche Warnungen: gelb, ab Stufe 3 rot */
@@ -20,7 +20,7 @@
 --bg:#0e1116;--fill:#181d26;--sky:#101d24;--sky-rule:#263a43;--rule:#2a303b;
 --ink:#eceff5;--soft:#a5adbb;--act:#a9bdff;--focus:#eceff5;--gap:#0e1116;
 --board:#13307f;--sel:#e3e8f4;--note:#141922;--note-ink:#eceff5;--note-soft:#a5adbb;
---s4:#d81e41;--s6:#07825a;
+--s4:#d81e41;--s6:#07825a;--lx:#5b6475;
 --late:#ffab70;--alarm:#ff8193;--warn:#f0d03c;--sev:#a80f2c;
 --rain:#62c6dc;--drop:#62c6dc;--cloud:#a5adbb;--sun:#f0b040}}
 *{box-sizing:border-box;min-width:0}
@@ -76,6 +76,10 @@ button{font:inherit;color:inherit;min-height:44px;border-radius:10px;cursor:poin
 .mild{--tri:var(--bg);background:var(--bg);color:var(--ink);border:0;box-shadow:none;margin:0 0 14px;width:auto}.mild svg,.mild small{color:var(--soft)}
 .why{font-style:normal;font-size:15px;font-weight:600;display:block;margin-top:2px;overflow-wrap:anywhere}
 
+/* Wege ohne S-Bahn: helle Fläche wie die Störung, zu der sie gehören */
+.alt{--focus:var(--note-ink);--gap:var(--note);background:var(--note);color:var(--note-ink);border-radius:10px;padding:12px 12px 4px;margin-top:14px;max-width:680px}
+.alt:focus{outline:0}.alt .row .m small{overflow-wrap:anywhere;-webkit-hyphens:auto;hyphens:auto}.alt h2{font-size:20px}.alt>p{font-size:16px;line-height:1.4;padding:4px 0 6px}.alt a{color:var(--act);font-weight:600;display:inline-block;padding-block:10px}
+.altb{border:2px solid var(--on);background:none;padding:6px 14px;margin-top:8px;font-weight:600}
 /* Strecke wie im Linienplan: Linienfarbe mit weißem Rand, damit sie auf der Fläche trägt */
 .track{--c:transparent;margin:14px 0 0 2px}
 .track li{position:relative;display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline;align-content:flex-start;padding:0 2px 13px 32px;min-height:46px}
@@ -96,6 +100,7 @@ button{font:inherit;color:inherit;min-height:44px;border-radius:10px;cursor:poin
 .top .late,.mehr .late{display:inline-block;background:var(--note);color:var(--late)!important;border-radius:5px;padding:0 5px;font-size:inherit}
 .track .why{margin:2px 0 0;color:var(--on)}
 .track .live{font-size:15px;font-weight:400}
+.alt .track li:not(.gap)>small{flex:1 0 100%;text-align:left;padding-left:calc(4.27em + 8px)}.alt .track .ln{display:inline-block;margin:2px 4px 2px 2px}
 #setup{margin-top:14px;font-size:16px;line-height:1.45}#setup a{color:inherit;font-weight:700;padding-block:10px}
 .dlg article{border-top:1px solid var(--rule);padding:14px 0;overflow-wrap:anywhere}.dlg h3{margin:0;font-size:18px;line-height:1.35}
 .dlg article li,.txt{margin-top:6px}.txt{white-space:pre-line}.dlg a{color:var(--act);display:inline-block;padding-block:10px}
@@ -110,7 +115,7 @@ section{padding-block:22px}
 .step output{min-width:58px;text-align:center;font-weight:600}
 
 .ln{display:inline-block;background:var(--c);color:var(--on);border-radius:7px;padding:1px 9px;font-size:16px;min-width:46px;text-align:center}
-.l241{--c:var(--l241)}.lS4{--c:var(--s4)}.lS6{--c:var(--s6)}
+.lx{--c:var(--lx)}.l241{--c:var(--l241)}.lS4{--c:var(--s4)}.lS6{--c:var(--s6)}
 
 .row .t{white-space:nowrap}.row .t small{white-space:normal}
 .row .ln{min-width:40px;padding-inline:6px;font-size:15px}
