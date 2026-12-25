@@ -54,8 +54,23 @@ try {
     if (r && intIn(r.min, 1, 90) && r.at > 0) S.ride[id] = {min: r.min, at: r.at};
   }
 } catch { /* Speicher gesperrt oder kaputt: ohne gespeicherte Einstellungen weiter */ }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* egal */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch { return false; } };
 const walk = () => S.walk[S.stop] ?? null;
+// Link zum Einrichten, z. B. #ab=2160&fuss=8 (letzter Teil der Haltestellennummer, Fußweg in Minuten; fuss darf fehlen).
+// Der Teil nach # geht nicht an den Server und wird gleich aus der Adresse entfernt. Ist ein Wert ungültig, ändert sich nichts.
+function fromLink() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (!q.has('ab') && !q.has('fuss')) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  const id = 'de:09184:' + q.get('ab'), f = q.get('fuss');
+  if (!Object.hasOwn(STOPS, id) || f != null && !(/^\d{1,2}$/.test(f) && +f <= 60)) return false;
+  S.stop = id;
+  if (f != null) S.walk[id] = +f;
+  const ok = save();
+  $('saved').textContent = `${ok ? 'Gespeichert' : 'Übernommen, dieser Browser speichert aber nichts'}: ab ${STOPS[id]}${f != null ? `, ${+f} Min Fußweg` : ''}.`;
+  setTimeout(() => { $('saved').textContent = ''; }, 10000);
+  return true;
+}
 
 // ---------- Daten laden ----------
 const MVG = 'https://www.mvg.de/api/bgw-pt/v3/';
@@ -455,7 +470,9 @@ $('dlg').onclick = e => { if (e.target === $('dlg')) $('dlg').close(); };
 
 // ---------- Bedienung und Takt ----------
 $('stop').innerHTML = '<option value="" disabled>Bitte wählen</option>' + Object.entries(STOPS).map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
-$('stop').onchange = e => { S.stop = e.target.value; save(); bus.reset(); lookup.ride = {next: 0, fails: 0, busy: false}; render(); poll(); };
+const newStop = () => { bus.reset(); lookup.ride = {next: 0, fails: 0, busy: false}; render(); poll(); };
+$('stop').onchange = e => { S.stop = e.target.value; save(); newStop(); };
+addEventListener('hashchange', () => { if (fromLink()) newStop(); });
 $('walk').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   S.walk[S.stop] = Math.min(60, Math.max(0, (walk() ?? 0) + +b.dataset.d)); save(); render();
@@ -487,5 +504,5 @@ setInterval(() => {
   if (minute(Date.now()) !== last) { last = minute(Date.now()); render(); }
   poll();
 }, 1000);
-render(); poll();
+fromLink(); render(); poll();
 })();
