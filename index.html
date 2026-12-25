@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#13307f" media="(prefers-color-scheme:dark)">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2f9c'/%3E%3Cpath d='M10 7v18M22 7v18M10 16h12' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <div class="lost" id="lost" role="status" hidden><div class="w" id="lostT"></div></div>
@@ -64,21 +64,24 @@
 </div></section>
 </div>
 
-<section id="sSet" class="set"><div class="w">
-<div class="head"><h2>Einstellungen</h2></div>
+<section id="sSet" class="set"><details class="w" id="setD">
+<summary><h2>Einstellungen</h2><small id="setNow"></small></summary>
 <div class="ctl" id="ctl">
 <div class="step" id="walk"><span>Fußweg</span><button data-d="-1" aria-label="Fußweg eine Minute kürzer">−</button><output id="walkO"></output><button data-d="1" aria-label="Fußweg eine Minute länger">+</button></div>
 <div class="step" id="chg"><span>Umstieg mind.</span><button data-d="-1" aria-label="Mindestumstieg eine Minute kürzer">−</button><output id="chgO"></output><button data-d="1" aria-label="Mindestumstieg eine Minute länger">+</button></div>
 </div>
-</div></section>
+</details></section>
 </main>
 <dialog id="dlg" aria-labelledby="dlgT"><div class="dlg"><div class="head"><div><h2 id="dlgT"></h2><p id="dlgS"></p></div><button id="dlgX">Schließen</button></div><div id="dlgB"></div></div></dialog>
 
-<footer><div class="w">
+<footer><details class="w">
+<summary><h2>Datenquellen</h2><small>MVG, Open-Meteo, DWD</small></summary>
+<div class="src">
 <p>Fahrplandaten: MVG. Wetter: <a href="https://open-meteo.com/">Open-Meteo</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>. Wetterwarnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über <a href="https://brightsky.dev/">Bright Sky</a>.<br>Privates Projekt, kein Angebot der MVG oder des MVV. Alle Angaben ohne Gewähr.</p>
 <p><a href="https://verkehrslage.db.info/de/region/DB_SBahn_Muenchen" target="_blank" rel="noopener noreferrer">Störungen der S-Bahn München bei der DB</a><br><a href="https://warnung.bund.de/meldungen" target="_blank" rel="noopener noreferrer">Hochwasser und weitere amtliche Warnungen beim Bund</a></p>
-</div></footer>
+</div>
+</details></footer>
 <noscript>Diese Seite braucht JavaScript.</noscript>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

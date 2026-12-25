@@ -617,6 +617,7 @@ function render() {
   for (const b of $('way').children) b.setAttribute('aria-pressed', (b.dataset.b === '1') === S.back);
   $('setup').hidden = S.back || w != null;
   $('walkO').textContent = w == null ? 'offen' : w + ' Min'; $('chgO').textContent = S.change + ' Min';
+  $('setNow').textContent = `Fußweg ${$('walkO').textContent}, Umstieg ${S.change} Min`;
   $('walk').children[1].disabled = w == null || w <= 0;
   shown = []; verlust = 0;
 
@@ -803,7 +804,7 @@ $('walk').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   S.walk[START.id] = Math.min(60, Math.max(0, (walk() ?? 0) + +b.dataset.d)); save(); render();
 };
-$('setup').querySelector('a').onclick = e => { e.preventDefault(); $('sSet').scrollIntoView(); $('walk').lastElementChild.focus({preventScroll: true}); };
+$('setup').querySelector('a').onclick = e => { e.preventDefault(); $('setD').open = true; $('sSet').scrollIntoView(); $('walk').lastElementChild.focus({preventScroll: true}); };
 $('chg').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   S.change = Math.min(15, Math.max(1, S.change + +b.dataset.d)); save(); render();
