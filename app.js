@@ -727,6 +727,7 @@ function render() {
   $('walk').children[1].disabled = w == null || w <= 0;
   shown = []; verlust = busVerlust = 0;
 
+  if (wx.data && Date.now() - wx.at >= WX_MAX) { wx.data = null; wx.at = 0; }
   // Störungen je Quelle getrennt
   const L = [], mvg = active().filter(stale), at = mvg.filter(q => q.data).map(q => q.at);
   if (mvg.length) L.push('Fahrplandaten der MVG gerade nicht erreichbar. ' + (at.length ? `Angezeigt werden Daten von ${hm(Math.min(...at))} Uhr.` : ''));
@@ -794,11 +795,21 @@ const WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=48.11&longitude=
   '&current=temperature_2m,apparent_temperature,weather_code,is_day' +
   '&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,is_day' +
   '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,sunrise,sunset';
+const WX_KEY = 'haar-abfahrt-wetter';
 const wx = source(15 * MIN, 60 * MIN, async () => {
   const d = await getJson(WX_URL, 30000);
   if (!d?.current || !Array.isArray(d.hourly?.time) || !Array.isArray(d.daily?.time)) throw new Error('unerwartete Antwort');
+  try { localStorage.setItem(WX_KEY, JSON.stringify({at: Date.now(), current: d.current, hourly: d.hourly, daily: d.daily})); } catch { /* egal */ }
   return d;
 });
+// Nur das Wetter wird für den nächsten Besuch gespeichert. Fahrten, Meldungen und Warnungen werden immer neu geladen.
+const WX_MAX = 3 * HOUR;                      // älteres Wetter wird nicht mehr gezeigt
+try {
+  const o = JSON.parse(localStorage.getItem(WX_KEY)), age = Date.now() - o.at, ok = v => v === null || Number.isFinite(v);
+  const table = t => t.time.length > 0 && t.time.every(Number.isFinite) && Object.values(t).every(a => a.length === t.time.length && a.every(ok));
+  if (age >= 0 && age < WX_MAX && Object.values(o.current).every(ok) && table(o.hourly) && table(o.daily)) { wx.data = o; wx.at = o.at; wx.next = o.at + 15 * MIN; }
+} catch { /* nichts gespeichert oder kaputt: neu laden */ }
+const wxOld = () => stale(wx) || Date.now() - wx.at > 16 * MIN;
 // Nach einem Fehler beim Wetter schneller wieder versuchen als im 15-Minuten-Takt
 const wxNext = () => { if (wx.fails) wx.next = Math.min(wx.next, wx.tried + Math.min(15 * MIN, MIN * 2 ** (wx.fails - 1))); };
 
@@ -866,16 +877,17 @@ function slots(H) {
 }
 const RISIKO_AB = 20;                        // darunter wird das Risiko nur in den Details gezeigt
 const risk = v => has(v) && v >= RISIKO_AB ? `<span class="risk">${num(v)} %</span>` : '';
-let drawn = '', H = [], P = [], D = [];
+let drawn = '', H = [], P = [], D = [], C = {};   // C: Wetter jetzt
 function renderWeather() {
   const d = wx.data;
-  if (!d) { $('wxMsg').classList.toggle('lade', !wx.fails); $('wxMsg').textContent = wx.fails ? 'Wetterdaten gerade nicht verfügbar.' : 'Wetter wird geladen …'; return; }
-  const key = [wx.at, minute(Date.now() - Date.now() % HOUR)].join();
+  if (!d) { drawn = ''; $('wx').hidden = $('wxBox').hidden = true; $('wxMsg').hidden = false; $('wxH').textContent = 'Wetter'; $('wxMsg').classList.toggle('lade', !wx.fails); $('wxMsg').textContent = wx.fails ? 'Wetterdaten gerade nicht verfügbar.' : 'Wetter wird geladen …'; return; }
+  const late = Date.now() - wx.at > 30 * MIN;   // dann gilt für „jetzt“ die Vorhersage dieser Stunde
+  const key = [wx.at, late, minute(Date.now() - Date.now() % HOUR)].join();
   if (key === drawn) return;
   drawn = key;
   H = hoursNow();
   P = slots(H);
-  const c = d.current;
+  const c = C = late && H[0] && has(H[0].temp) ? {temperature_2m: H[0].temp, apparent_temperature: H[0].feels, weather_code: H[0].code, is_day: H[0].day} : d.current;
   $('wx').hidden = !has(c.temperature_2m);
   if (!$('wx').hidden) {
     $('wxi').innerHTML = icon(c.weather_code, c.is_day);
@@ -895,11 +907,11 @@ function renderWeather() {
 }
 const sunFacts = x => [['Sonnenaufgang', has(x.up) ? hm(x.up * 1000) + ' Uhr' : null], ['Sonnenuntergang', has(x.down) ? hm(x.down * 1000) + ' Uhr' : null]];
 function openDlg(title, sub, f) {
-  $('dlgT').textContent = title; $('dlgS').textContent = sub + (stale(wx) ? `, Stand ${hm(wx.at)}` : '');
+  $('dlgT').textContent = title; $('dlgS').textContent = sub + (wxOld() ? `, Stand ${hm(wx.at)}` : '');
   $('dlgB').innerHTML = facts(f); $('dlg').showModal(); $('dlg').scrollTop = 0;
 }
 $('wx').onclick = () => {
-  const c = wx.data.current, t = D[0] && F.day.format(D[0].t) === F.day.format(Date.now()) ? D[0] : null;
+  const c = C, t = D[0] && F.day.format(D[0].t) === F.day.format(Date.now()) ? D[0] : null;
   openDlg(`${kind(c.weather_code)[1]}, ${num(c.temperature_2m)} °C`, 'Jetzt in Haar',
     [...(H[0] ? hourFacts({...H[0], feels: c.apparent_temperature}) : []), ...(t ? [['Heute', `${num(t.lo)} bis ${num(t.hi)} °C`], ...sunFacts(t)] : [])]);
 };
@@ -948,15 +960,16 @@ $('ref').onclick = async () => {
   await poll(true);
   $('ref').disabled = false; $('refT').textContent = 'Aktualisieren';
 };
-// Zurück aus dem Hintergrund oder über „Zurück“: alles, was älter als eine Minute ist, sofort neu laden.
+// Zurück aus dem Hintergrund oder über „Zurück“: alles außer dem Wetter, was älter als eine Minute ist, sofort neu laden.
 // Bis die Antwort da ist, steht an den alten Zeiten ihr Stand und nicht „live“.
 function wake() {
   if (document.hidden) return;
   const now = Date.now();
-  for (const q of [bus, train, busHaar, later, ...Object.values(from), wx, news, ...AREAS.map(a => a.q), ...ALT.values()]) {
+  for (const q of [bus, train, busHaar, later, ...Object.values(from), news, ...AREAS.map(a => a.q), ...ALT.values()]) {
     if (q.data && now - q.at > MIN) q.old = true;
     if (now - (q.tried || 0) > MIN) q.next = 0;
   }
+  if (wx.fails && now - wx.tried > MIN) wx.next = 0;   // sonst bleibt es beim 15-Minuten-Takt
   poll(); render();
 }
 document.addEventListener('visibilitychange', wake);
