@@ -134,15 +134,15 @@ section{padding-block:24px}h2{font-size:23px}
 .first .ctl{border-top:1px solid var(--rule);padding-top:16px;justify-content:space-between}.first .ctl:has(~.track[hidden]){border-top:0;padding-top:0}
 .first .step{flex:1 1 140px;flex-wrap:wrap;justify-content:space-between;gap:4px}.step span{flex-basis:100%}.first .step output{min-width:44px}
 .step button{width:48px;min-height:48px}
-.bar{position:fixed;z-index:5;inset:auto 0 0 0;margin:0;flex-wrap:nowrap;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--rule);font-size:15px}
-.seg{flex:2 1 0;gap:8px;padding:0;background:none}.seg button,#back{flex:1 1 0;min-height:52px;padding:4px 2px;line-height:1.2;border-radius:10px}.seg button{background:var(--fill)}
+.bar{position:fixed;z-index:5;inset:auto 0 0 0;margin:0;flex-wrap:nowrap;gap:6px;padding:10px 8px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--rule);font-size:14px}
+.seg{flex:1 1 auto;gap:6px;padding:0;background:none}.seg button,#back{flex:1 1 auto;min-height:52px;padding:4px 5px;line-height:1.2;border-radius:10px;width:min-content}.seg button{background:var(--fill)}#back{flex:0 0 auto}
 .track{display:block;margin:2px 0 0 7px}
 .track li,.track li.gap{border-top:0;border-left:10px solid var(--c);padding:0 0 14px 22px;display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:0 10px;align-items:baseline}
 .track li.gap{border-left-color:transparent}
 .track li.gap::after{top:0;bottom:0;right:auto;left:-8px;border-top:0;border-left:6px dotted var(--soft)}
 .track li::before,.track li.gap::before{left:-17px;top:0}
 .track b{font-size:23px}.track span:not(.ln,.late,.live){font-weight:600}.track small{margin:0;font-size:15px;text-align:right}
-.track .why{grid-column:2/-1;margin:0}.inc{padding:6px 12px;font-size:15px}.inc:not([hidden])~.hint{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.track .ln{display:block;width:fit-content;margin:0 0 2px auto}.track li.gap{padding-bottom:22px}.track li:last-child{padding-bottom:0}
+.track .why{grid-column:2/-1;margin:0}.inc{padding:6px 12px;font-size:15px}.warn:not([hidden])~#inc:not([hidden])~.hint{display:none}.inc.plan{display:block}.inc.plan>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.inc.plan small{display:none}.inc:not([hidden])~.hint{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.track .ln{display:block;width:fit-content;margin:0 0 2px auto}.track li.gap{padding-bottom:22px}.track li:last-child{padding-bottom:0}
 .rows li{grid-template-columns:74px minmax(0,1fr) auto;gap:4px 12px}
 }
 @media(prefers-reduced-motion:no-preference){.seg button,.strip button{transition:background .15s}}
