@@ -27,24 +27,30 @@ const dayNote = t => F.day.format(t) === F.day.format(Date.now()) ? '' : `<small
 const HAAR = 'de:09184:2140';
 // Beide Richtungen: 241 zu Haar (S), dann S-Bahn. min = Fahrzeit ab Haar (S), falls die Routenauskunft
 // zu einem Zug nichts liefert (Fahrplan Mo 28.12.2026 vormittags, S4 und S6 gleich); wird mit „ca.“ angezeigt.
+// her = von der Abfahrt dort bis Haar (S), für die Rückfahrt (Fahrplan 25.12.2026).
 const DIRS = {
-  m: {ort: 'München', ziel: 'de:09162:1', name: 'Karlsplatz (Stachus)', kurz: 'Karlsplatz', min: 19,
+  m: {ort: 'Karlsplatz', ziel: 'de:09162:1', name: 'Karlsplatz (Stachus)', kurz: 'Karlsplatz', min: 19, her: 22,
     // Halte bis zum Ziel: geplante Bauarbeiten, die nur andere Bahnhöfe betreffen, werden nicht gezeigt
     halte: ['de:09184:2140', 'de:09184:2130', 'de:09162:920', 'de:09162:910', 'de:09162:900', 'de:09162:5', 'de:09162:4', 'de:09162:3', 'de:09162:2', 'de:09162:1']},
-  v: {ort: 'Vaterstetten', ziel: 'de:09175:4000', name: 'Vaterstetten', kurz: 'Vaterstetten', min: 3, halte: ['de:09184:2140', 'de:09175:4000']},
+  p: {ort: 'Pasing', ziel: 'de:09162:10', name: 'Pasing', kurz: 'Pasing', min: 30, her: 33,
+    halte: ['de:09184:2140', 'de:09184:2130', 'de:09162:920', 'de:09162:910', 'de:09162:900', 'de:09162:5', 'de:09162:4', 'de:09162:3', 'de:09162:2', 'de:09162:1', 'de:09162:6', 'de:09162:100', 'de:09162:7', 'de:09162:8', 'de:09162:31', 'de:09162:9', 'de:09162:10']},
+  v: {ort: 'Vaterstetten', ziel: 'de:09175:4000', name: 'Vaterstetten', kurz: 'Vaterstetten', min: 3, her: 3, halte: ['de:09184:2140', 'de:09175:4000']},
 };
 const START = {id: 'de:09184:2165', name: 'Freibadstraße'};
 const KNAPP = 5;                             // unter 5 Min: „Knapper Umstieg“
 const KEY = 'haar-abfahrt';
 const intIn = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
-const S = {dir: 'm', walk: {}, change: 3, ride: {}};
+const S = {dir: 'm', back: false, walk: {}, change: 3, ride: {}};
 try {
   const o = JSON.parse(localStorage.getItem(KEY)) || {};
   if (Object.hasOwn(DIRS, o.dir)) S.dir = o.dir;
+  S.back = o.back === true;
   if (intIn(o.change, 1, 15)) S.change = o.change;
   if (intIn(o.walk?.[START.id], 0, 60)) S.walk[START.id] = o.walk[START.id];
-  const r = o.ride?.[START.id];
-  if (r && intIn(r.min, 1, 90) && r.at > 0) S.ride[START.id] = {min: r.min, at: r.at};
+  for (const id of [START.id, HAAR]) {     // Fahrzeit der 241 ab dieser Haltestelle
+    const r = o.ride?.[id];
+    if (r && intIn(r.min, 1, 90) && r.at > 0) S.ride[id] = {min: r.min, at: r.at};
+  }
 } catch { /* Speicher gesperrt oder kaputt: ohne gespeicherte Einstellungen weiter */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* egal */ } };
 const walk = () => S.walk[START.id] ?? null;
@@ -70,7 +76,8 @@ function source(every, max, load) {
       q.fails++;
     }
     q.busy = false;
-    q.next = Date.now() + Math.min(max, every * 2 ** Math.min(q.fails, 8));
+    q.next = Date.now() + (q.again && !q.fails ? 5000 : Math.min(max, every * 2 ** Math.min(q.fails, 8)));
+    q.again = false;
     render();
   };
   return q;
@@ -81,7 +88,7 @@ const toDep = d => {
   const I = (Array.isArray(d.infos) ? d.infos : []).filter(i => typeof i?.message === 'string' && i.message.trim());
   const live = d.realtime === true, t = live && Number.isFinite(r) ? r : p;
   return {
-    line: String(d.label), to: String(d.destination ?? ''), p, d: t, live,
+    line: String(d.label), trip: d.tripCode ?? null, to: String(d.destination ?? ''), p, d: t, live,
     late: live ? Math.round((t - p) / MIN) : 0,
     off: d.cancelled === true, sev: d.sev === true,
     // Grund der Störung und vorzeitiges Ende („Fährt nur bis Pasing“) stehen in infos
@@ -92,11 +99,33 @@ const toDep = d => {
 };
 const deps = (d, keep) => list(d).map(toDep).filter(x => Number.isFinite(x.p) && keep(x)).sort((a, b) => a.d - b.d);
 
+// Die MVG lässt in manchen Antworten Fahrten mittendrin aus (am 25.12.2026 mehrfach, bei gleicher Abfrage).
+// Deshalb: nach dem ersten Laden bald noch einmal fragen und fehlende Fahrten erst nach drei weiteren Antworten streichen.
+const same = x => [x.line, x.p, x.trip ?? x.to].join('|');
+function fill(q, L) {
+  const now = Date.now(), K = new Set(L.map(same)), end = L.length ? L.at(-1).p : 0;
+  q.again = now - q.at > 4 * MIN; q.sure = !q.again;
+  const old = q.again ? [] : (q.data || []).filter(x => !K.has(same(x)) && x.d > now && x.p < end && (x.miss || 0) < 3);
+  return [...L, ...old.map(x => ({...x, miss: (x.miss || 0) + 1}))].sort((a, b) => a.d - b.d);
+}
+
+// „Keine Verbindung“ erst melden, wenn die zweite Abfrage das bestätigt (oder gescheitert ist)
+const open = Q => Q.some(q => q.data && !q.sure && !q.fails);
+
 // 241 läuft bei der MVG als REGIONAL_BUS, nicht als BUS.
 const bus = source(45e3, 10 * MIN, async () =>
-  deps(await getJson(`${MVG}departures?globalId=${START.id}&limit=30&transportTypes=REGIONAL_BUS`), x => x.line === '241'));
+  fill(bus, deps(await getJson(`${MVG}departures?globalId=${START.id}&limit=30&transportTypes=REGIONAL_BUS`), x => x.line === '241')));
 const train = source(45e3, 10 * MIN, async () =>
-  deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=30&transportTypes=SBAHN`), x => x.line === 'S4' || x.line === 'S6'));
+  fill(train, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=30&transportTypes=SBAHN`), x => x.line === 'S4' || x.line === 'S6')));
+
+// Nur für die Rückfahrt: 241 ab Haar (S) und S-Bahn ab Karlsplatz oder Vaterstetten
+const busHaar = source(45e3, 10 * MIN, async () => fill(busHaar, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=30&transportTypes=REGIONAL_BUS`), () => true)));
+const from = Object.fromEntries(Object.entries(DIRS).map(([k, z]) => [k, source(45e3, 10 * MIN, async () => fill(from[k], deps(await getJson(`${MVG}departures?globalId=${z.ziel}&limit=30&transportTypes=SBAHN`), () => true)))]));
+// Eine Abfrage reicht werktags nur gut eine Stunde weit; für die Rückfahrt wird die Stunde danach seltener dazugeholt
+const later = source(3 * MIN, 15 * MIN, async () => fill(later, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=30&offsetInMinutes=60&transportTypes=SBAHN`), x => x.line === 'S4' || x.line === 'S6')));
+const trainsBack = () => [...train.data || [], ...(later.data || []).filter(x => !(train.data || []).some(t => t.line === x.line && t.p === x.p && t.to === x.to))];
+const active = () => S.back ? [bus, train, busHaar, from[S.dir]] : [bus, train];
+const where = (d = S.dir) => `${S.back ? 'Von' : 'Nach'} ${DIRS[d].ort}`;
 
 // Meldungen der MVG: nach bisheriger Beobachtung vor allem geplante Änderungen. Aktuelle Störungen stehen an den einzelnen Zügen (infos).
 const news = source(3 * MIN, 30 * MIN, async () => list(await getJson(`${MVG}messages`)).filter(x => x && typeof x.title === 'string').map(x => ({
@@ -115,6 +144,10 @@ const okLink = u => { try { const l = new URL(u); return l.protocol === 'https:'
 const EAST = /^(Ebersberg|Grafing|Zorneding|Kirchseeon|Vaterstetten|Baldham|Eglharting|Aßling|Ostermünchen|Rosenheim)/;
 // Züge, die schon vor dem Karlsplatz enden (z. B. bei Bauarbeiten auf der Stammstrecke)
 const SHORT = /(Gronsdorf|Trudering|Berg am Laim|Leuchtenbergring|Ostbahnhof|München Ost|Rosenheimer Platz|Isartor|Marienplatz)/;
+// Züge, die zwar den Karlsplatz erreichen, aber vor Pasing enden
+const SHORT_P = /(Karlsplatz|Stachus|Hauptbahnhof|Hbf|Hackerbrücke|Donnersbergerbrücke|Hirschgarten|Laim)/;
+// Endet der Zug mit diesem letzten Halt, bevor der gewählte Abschnitt geschafft ist?
+const tooShort = ort => S.dir === 'v' ? !S.back && /^Haar\b/.test(ort) : SHORT.test(ort) || S.dir === 'p' && SHORT_P.test(ort);
 const toHaar = b => /^Haar\b/.test(b.to);   // auch „Haar (S) ü. IKEA“
 
 // Routenauskunft: Fahrzeit des Busses (je Haltestelle, gespeichert) und Ankunft der S-Bahn (je Zug)
@@ -125,8 +158,10 @@ const legs = async (from, to, type, at) => {
     .map(p => ({line: p.line?.label, p: Date.parse(p.from.plannedDeparture), min: Math.round((Date.parse(p.to.plannedDeparture) - Date.parse(p.from.plannedDeparture)) / MIN)}))
     .filter(x => intIn(x.min, 1, 90));
 };
-const lookup = {ride: {next: 0, fails: 0, busy: false}, m: {next: 0, fails: 0, busy: false}, v: {next: 0, fails: 0, busy: false}};
+const lookup = {ride: {next: 0, fails: 0, busy: false}, m: {next: 0, fails: 0, busy: false}, v: {next: 0, fails: 0, busy: false}, p: {next: 0, fails: 0, busy: false}, herp: {next: 0, fails: 0, busy: false}, herm: {next: 0, fails: 0, busy: false}, herv: {next: 0, fails: 0, busy: false}, rideHer: {next: 0, fails: 0, busy: false}};
 const zielRide = new Map();                  // „m|S6|geplante Abfahrt“ → Minuten bis zum Ziel der Richtung
+const herRide = new Map();                   // Rückfahrt: gleicher Schlüssel → geplante Abfahrt dort und Ankunft in Haar (S)
+const herMin = {};                            // zuletzt gefundene Fahrzeit bis Haar (S)
 const rideKey = (dir, t) => [dir, t.line, t.p].join('|');
 async function ask(l, pause, work) {
   if (l.busy || Date.now() < l.next) return;
@@ -137,14 +172,26 @@ async function ask(l, pause, work) {
 }
 function askRoutes() {
   if (document.hidden || !navigator.onLine) return;
-  const id = START.id, known = S.ride[id];
+  const id = S.back ? HAAR : START.id, to = S.back ? START.id : HAAR, known = S.ride[id];
   if (!known || Date.now() - known.at > 7 * 24 * HOUR) {
-    const b = bus.data?.find(x => toHaar(x) && !x.off && x.p > Date.now());
-    if (b) ask(lookup.ride, 0, async () => {
-      const hit = (await legs(id, HAAR, 'REGIONAL_BUS', b.p - MIN)).find(x => x.line === '241');
+    const b = bus.data?.find(x => toHaar(x) !== S.back && !x.off && x.p > Date.now());
+    if (b) ask(S.back ? lookup.rideHer : lookup.ride, 0, async () => {
+      const hit = (await legs(id, to, 'REGIONAL_BUS', b.p - (S.back ? 20 : 1) * MIN)).find(x => x.line === '241');
       if (!hit) throw new Error('keine direkte 241 gefunden');
       S.ride[id] = {min: hit.min, at: Date.now()}; save();
     });
+  }
+  if (S.back) {
+    const dir = S.dir, need = shown.find(t => !herRide.has(rideKey(dir, t)));
+    if (need) ask(lookup['her' + dir], 5 * MIN, async () => {
+      const L = await legs(DIRS[dir].ziel, HAAR, 'SBAHN', need.p - (DIRS[dir].her + 3) * MIN);
+      for (const t of trainsBack()) {
+        const x = EAST.test(t.to) === (dir !== 'v') && L.find(x => x.line === t.line && Math.abs(t.p - x.p - x.min * MIN) <= 2 * MIN);
+        if (x) herMin[dir] = x.min;
+        if (x) herRide.set(rideKey(dir, t), {p: x.p, a: x.p + x.min * MIN});
+      }
+    });
+    return;
   }
   const dir = S.dir, need = shown.find(t => !zielRide.has(rideKey(dir, t)) && t.p > Date.now() - 5 * MIN);
   if (need) ask(lookup[dir], 5 * MIN, async () => {
@@ -161,47 +208,123 @@ const lateMin = t => t.late > 0 ? `+${t.late} Min` : `${-t.late} Min früher`;
 const badge = l => `<span class="ln l${esc(l)}">${esc(l)}</span>`;
 const gleis = t => t.g == null ? '' : t.gNew ? `<span class="late">Gleis ${esc(t.g)} (geändert)</span>` : `Gleis ${esc(t.g)}`;
 // Züge der gewählten Richtung; alle östlichen Ziele liegen in oder hinter Vaterstetten, in Haar endende Züge zählen nirgends.
-const dirTrains = () => (train.data || []).filter(t => EAST.test(t.to) === (S.dir === 'v') && !/^Haar\b/.test(t.to));
+const dirTrains = (L = train.data || []) => L.filter(t => EAST.test(t.to) === ((S.dir === 'v') !== S.back) && !/^Haar\b/.test(t.to));
 const trainsHere = () => dirTrains().filter(t => !/^Haar\b/.test(t.end || ''));
 
 function connect(b, ride) {
   const L = trainsHere().filter(t => !t.sev), a = b.d + ride * MIN, need = S.change * MIN;
-  const s = L.find(t => !t.off && t.d >= a + need);
+  const cut = t => S.dir !== 'v' && tooShort(t.end || t.to);
+  // Züge, die vor dem Ziel enden, nur wenn kein anderer gemeldet ist (z. B. Stammstrecke gesperrt)
+  const ok = L.filter(t => !t.off && t.d >= a + need), s = ok.find(t => !cut(t)) ?? ok[0];
   if (!s) return null;
   // Zug, der laut Fahrplan erreicht würde
   const plan = [...L].sort((x, y) => x.p - y.p).find(t => t.p >= b.p + ride * MIN + need);
   let why = '';
   if (plan && plan !== s && plan.p < s.p) {
     if (plan.off) why = `Die ${plan.line} um ${hm(plan.p)} fällt aus.`;
+    else if (cut(plan)) why = `Die ${plan.line} um ${hm(plan.p)} fährt nur bis ${plan.end || plan.to}.`;
     else if (plan.d < a + need) why = `Die ${plan.line} um ${hm(plan.d)} ist nicht mehr erreichbar.`;
   }
-  return {b, s, a, x: minute(s.d) - minute(a), leave: b.d - ((walk() ?? 0) + (walk() == null ? 0 : 1)) * MIN, why, live: b.live && s.live};
+  return {b, s, a, x: minute(s.d) - minute(a), leave: b.d - ((walk() ?? 0) + (walk() == null ? 0 : 1)) * MIN, why, live: b.live && s.live,
+    A: {...b, name: START.name, small: b.late ? `<span class="late">${lateMin(b)}</span>` : `${ride} Min Fahrt`},
+    B: {...s, name: gleis(s) || 'Abfahrt', small: `${s.late ? `<span class="late">${lateMin(s)}</span> ` : ''}nach ${esc(s.end || s.to)}`}};
 }
-const arrival = s => {
-  if (S.dir === 'm' && SHORT.test(s.end || s.to)) return null;
+// Beide Richtungen werden gleich angezeigt: A = erste Fahrt, B = zweite Fahrt, Ankunft in Haar (S) um a, Umstieg x Minuten
+
+// ---------- Rückfahrt ----------
+// 241 ab Haar (S), die auch an der Haltestelle hält. Die Liste von dort reicht weiter als die von Haar (S);
+// Zeiten ab Haar (S) kommen aus der eigenen Liste oder, wenn die nicht so weit reicht, aus der Fahrzeit.
+function busesBack() {
+  const ride = S.ride[HAAR]?.min, H = busHaar.data || [], until = Math.max(0, ...H.map(h => h.p));
+  return (bus.data || []).filter(x => !toHaar(x) && !x.sev).flatMap(x => {
+    const h = H.find(h => h.line === '241' && !toHaar(h) && h.trip != null && h.trip === x.trip && x.p > h.p && x.p - h.p <= 20 * MIN);
+    if (h) return [{...h, off: h.off || x.off, end: x}];
+    if (!ride || x.p - ride * MIN < until) return [];
+    return [{...x, p: x.p - ride * MIN, d: x.d - ride * MIN, end: x}];
+  });
+}
+// Abfahrt eines Zuges am Karlsplatz oder in Vaterstetten; null, wenn er dort nicht (mehr) abfährt
+function origin(t) {
+  const L = from[S.dir].data || [], her = DIRS[S.dir].her * MIN, plan = herRide.get(rideKey(S.dir, t));
+  const o = L.find(o => o.line === t.line && o.trip != null && o.trip === t.trip && t.p > o.p && t.p - o.p <= HOUR);
+  if (o) return o.end && tooShort(o.end) ? {...o, off: true, cut: o.end} : o.sev ? {...o, off: true} : o;
+  const p = plan?.p ?? t.p - her;
+  if (L.length && p < L.at(-1).p - 2 * MIN) return null;
+  return {...t, p, d: p, late: 0, live: false, off: t.off, g: null, ca: plan ? '' : 'ca. '};
+}
+// Zu jeder 241 die späteste S-Bahn, die sie erreicht
+function connectBack(b, trains) {
+  // Reichen die Zugdaten nicht bis zu dieser 241, ist die späteste S-Bahn nicht bekannt
+  if (!trains.some(x => x.aPlan + S.change * MIN > b.p)) return {why: ''};
+  const need = S.change * MIN, L = trains.filter(({t, o}) => minute(o.d) >= minute(Date.now()));
+  const ok = L.filter(({t, o, a}) => !t.off && !o.off && a + need <= b.d && b.d - a <= HOUR);
+  const pick = (X, k) => X.reduce((m, x) => !m || k(x) > k(m) ? x : m, null);
+  const best = pick(ok, x => x.o.d), plan = pick(L.filter(x => x.aPlan + need <= b.p && b.p - x.aPlan <= HOUR), x => x.o.p);
+  const why = plan && plan !== best && (!best || plan.o.p > best.o.p) ? `Die ${plan.t.line} um ${hm(plan.o.p)} ${plan.o.cut && !plan.t.off ? `fährt nur bis ${plan.o.cut}` : plan.t.off || plan.o.off ? 'fällt aus' : `erreicht die 241 um ${hm(b.p)} nicht`}.` : '';
+  if (!best) return {why};
+  const {t, o, a} = best, z = DIRS[S.dir];
+  return {b, s: t, a, x: minute(b.d) - minute(a), why, live: b.live && t.live && o.live,
+    A: {...o, line: t.line, info: o.info || t.info, name: z.name, small: [o.late ? `<span class="late">${lateMin(o)}</span>` : '', gleis(o)].filter(Boolean).join(', ')},
+    B: {...b, g: null, name: 'Abfahrt', small: `${b.late ? `<span class="late">${lateMin(b)}</span> ` : ''}nach ${esc(b.to.split(',')[0])}`},
+    end: {t: b.end.d, ca: '', name: START.name, kurz: START.name}};
+}
+function renderBack() {
+  const now = Date.now(), z = DIRS[S.dir], wait = q => !q.data && !q.fails;
+  if (!bus.data || !train.data || wait(busHaar) || wait(later) || wait(from[S.dir])) { headline(bus.fails || train.fails ? 'Keine Daten' : 'Lädt …', ''); return null; }
+  const trains = dirTrains(trainsBack()).filter(t => !t.sev).map(t => {
+    const o = origin(t), plan = herRide.get(rideKey(S.dir, t))?.a ?? (o && herMin[S.dir] ? Math.min(t.p, o.p + herMin[S.dir] * MIN) : t.p);
+    return {t, o, aPlan: plan, a: plan + (t.d - t.p)};
+  }).filter(x => x.o);
+  const B = busesBack().filter(b => minute(b.off ? b.p : b.d) >= minute(now)), next = B.find(b => !b.off);
+  const C = B.map(b => ({b, c: b.off ? null : connectBack(b, trains)}));
+  // Fährt dieselbe S-Bahn schon zu einer früheren 241, ist die spätere uninteressant
+  C.forEach((x, n) => { if (x.c?.s && C.slice(0, n).some(y => y.c?.s === x.c.s)) x.c = {why: ''}; });
+  const i = C.findIndex(x => x.c?.s), first = C[i]?.c;
+  const soon = trains.find(x => !x.t.off && !x.o.off && minute(x.o.d) >= minute(now));
+  const day = t => `${F.day.format(t) === F.day.format(now) ? '' : F.wd.format(t) + ' '}um ${hm(t)}`;
+  const list = n => { const L = C.slice(n).filter(x => x.b.off || x.c.s).slice(0, 4); shown.push(...L.filter(x => x.c).map(x => x.c.s)); return L; };
+  if (!first && open([...active(), later])) { headline('Lädt …', 'Verbindungen werden noch einmal geprüft.'); return null; }
+  if (!first || left(first.A.d) > 180) {       // z. B. nach der letzten 241 des Tages
+    shown = soon ? [soon.t] : [];
+    headline('Keine 241 erreichbar', (next ? `Die nächste 241 ab Haar (S) fährt ${day(next.d)}.` : 'Zurzeit sind ab Haar (S) keine Fahrten gemeldet.') +
+      (soon ? ` Nächste S-Bahn zu Haar (S): ${soon.t.line} um ${soon.o.ca || ''}${hm(soon.o.d)} ab ${z.name}.` : ''));
+    return {first: null, rest: list(0)};
+  }
+  const A = first.A, m = left(A.d), skip = C.slice(0, i);
+  headline(m <= 0 ? `${A.line} fährt jetzt` : `${A.line} in ${span(m)}`,
+    skip.map(x => x.b.off ? `241 um ${hm(x.b.p)} fällt aus. ` : x.c.why && x.c.why + ' ').join('') + (first.why ? first.why + ' ' : '') +
+    `${A.line} um ${A.ca || ''}${hm(A.d)} ab ${z.name}, dann 241 um ${hm(first.b.d)} ab Haar (S).` +
+    (next !== first.b ? ` Schon unterwegs? Die nächste 241 ab Haar (S) fährt ${day(next.d)}.` : ''));
+  shown = [first.s];
+  return {first, rest: list(i + 1)};
+}
+const arrival = c => {
+  if (c.end) return c.end;
+  const s = c.s;
+  if (S.dir !== 'v' && tooShort(s.end || s.to)) return null;
   const m = zielRide.get(rideKey(S.dir, s));
-  return {t: s.d + (m ?? DIRS[S.dir].min) * MIN, ca: m == null ? 'ca. ' : ''};
+  return {t: s.d + (m ?? DIRS[S.dir].min) * MIN, ca: m == null ? 'ca. ' : '', name: DIRS[S.dir].name, kurz: DIRS[S.dir].kurz};
 };
-const connSrc = c => src(c.live, Math.min(bus.at, train.at), stale(bus) || stale(train));
+const connSrc = c => src(c.live, Math.min(...active().map(q => q.at).filter(Boolean)), active().some(stale));
 const change = c => c.x < KNAPP ? `<span class="late">Knapper Umstieg, ${c.x} Min</span>` : `${c.x} Min Umstieg`;
 
 const grund = t => t.info ? `<em class="why">${esc(t.info)}</em>` : '';
 
 function trackHtml(c) {
-  const z = arrival(c.s), w = walk();
+  const z = arrival(c), w = S.back ? null : walk(), {A, B} = c;
   return (w == null ? '' : `<li class="gap"><b>${hm(c.leave)}</b><span>Losgehen</span><small>${w} Min zu Fuß</small></li>`) +
-    `<li class="l241"><b>${hm(c.b.d)}</b><span>${esc(START.name)}</span><small>${badge('241')} ${c.b.late ? `<span class="late">${lateMin(c.b)}</span>` : `${S.ride[START.id].min} Min Fahrt`}</small>${grund(c.b)}</li>` +
+    `<li class="l${esc(A.line)}"><b>${A.ca ? '<small>ca.</small>' : ''}${hm(A.d)}</b><span>${esc(A.name)}</span><small>${badge(A.line)} ${A.small}</small>${grund(A)}</li>` +
     `<li class="gap"><b>${hm(c.a)}</b><span>Haar (S)</span><small>${change(c)}</small></li>` +
-    `<li class="l${esc(c.s.line)}"><b>${hm(c.s.d)}</b><span>${gleis(c.s) || 'Abfahrt'}</span><small>${badge(c.s.line)} ${c.s.late ? `<span class="late">${lateMin(c.s)}</span> ` : ''}nach ${esc(c.s.end || c.s.to)}</small>${grund(c.s)}</li>` +
-    (z ? `<li><b>${z.ca ? '<small>ca.</small>' : ''}${hm(z.t)}</b><span>${DIRS[S.dir].name}</span><small>${connSrc(c)}</small></li>`
+    `<li class="l${esc(B.line)}"><b>${hm(B.d)}</b><span>${B.name}</span><small>${badge(B.line)} ${B.small}</small>${grund(B)}</li>` +
+    (z ? `<li><b>${z.ca ? '<small>ca.</small>' : ''}${hm(z.t)}</b><span>${z.name}</span><small>${connSrc(c)}</small></li>`
        : `<li><b>–</b><span>Endet in ${esc(c.s.end || c.s.to)}</span><small>${connSrc(c)}</small></li>`);
 }
 function connRow(b, c) {
-  if (b.off) return `<li class="off"><div class="t">${hm(b.p)}${dayNote(b.p)}</div><div class="m">${badge('241')}<span class="note">Fällt aus</span>${b.info ? `<small>${esc(b.info)}</small>` : ''}</div><div class="r"></div></li>`;
-  const z = arrival(c.s);
-  return `<li><div class="t">${hm(b.d)}${lateTxt(b)}${dayNote(b.d)}${walk() == null ? `<small>${inMin(b.d)}</small>` : `<small>los ${hm(c.leave)}</small>`}</div>` +
-    `<div class="m">${badge('241')}<span aria-hidden="true">→</span>${badge(c.s.line)}<span>${hm(c.s.d)}${lateTxt(c.s)}${c.s.g == null ? '' : ', ' + gleis(c.s)}</span><small>${change(c)}</small>${c.s.info ? `<small>${esc(c.s.info)}</small>` : ''}${c.why ? `<small>${esc(c.why)}</small>` : ''}</div>` +
-    `<div class="r">${z ? `${z.ca}${hm(z.t)}<small>${DIRS[S.dir].kurz}</small>` : ''}<small>${connSrc(c)}</small></div></li>`;
+  if (b.off) return `<li class="off"><div class="t">${hm(b.p)}${dayNote(b.p)}</div><div class="m">${badge('241')}<span class="note">${S.back ? 'Ab Haar (S), fällt aus' : 'Fällt aus'}</span>${b.info ? `<small>${esc(b.info)}</small>` : ''}</div><div class="r"></div></li>`;
+  const z = arrival(c), {A, B} = c;
+  return `<li><div class="t">${A.ca || ''}${hm(A.d)}${lateTxt(A)}${dayNote(A.d)}${S.back || walk() == null ? `<small>${inMin(A.d)}</small>` : `<small>los ${hm(c.leave)}</small>`}</div>` +
+    `<div class="m">${badge(A.line)}<span aria-hidden="true">→</span>${badge(B.line)}<span>${hm(B.d)}${lateTxt(B)}${B.g == null ? '' : ', ' + gleis(B)}</span><small>${change(c)}</small>${c.s.info ? `<small>${esc(c.s.info)}</small>` : ''}${c.why ? `<small>${esc(c.why)}</small>` : ''}</div>` +
+    `<div class="r">${z ? `${z.ca}${hm(z.t)}<small>${z.kurz}</small>` : ''}<small>${connSrc(c)}</small></div></li>`;
 }
 
 // ---------- Störungen ----------
@@ -212,7 +335,7 @@ function trainTrouble() {
   const now = Date.now(), G = new Map();
   for (const t of dirTrains()) {
     if (t.sev || t.p > now + AHEAD || (t.off ? t.p : t.d) < now - MIN) continue;
-    const short = !!t.end && (S.dir === 'v' ? /^Haar\b/.test(t.end) : SHORT.test(t.end));
+    const short = !!t.end && tooShort(t.end);
     if (!t.info && !t.off && !short) continue;
     const k = t.info || (t.off ? 'Zug fällt aus' : 'Zug endet vorzeitig');
     if (!G.has(k)) G.set(k, []);
@@ -246,10 +369,65 @@ function renderNotices() {
   if (say !== incSaid) { incSaid = say; $('incS').textContent = say; }
 }
 $('inc').onclick = () => {
-  $('dlgT').textContent = 'Meldungen'; $('dlgS').textContent = `Richtung ${DIRS[S.dir].ort}, Stand ${hm(Math.min(...[news.at, train.at].filter(Boolean)))} Uhr`;
+  $('dlgT').textContent = 'Meldungen'; $('dlgS').textContent = `${where()}, Stand ${hm(Math.min(...[news.at, train.at].filter(Boolean)))} Uhr`;
   $('dlgB').innerHTML = N.map(n => `<article><h3>${n.lines.map(badge).join(' ')} ${esc(n.title)}</h3>` +
     (n.trains ? `<ul>${n.trains.map(t => `<li>${esc(t.line)} um ${hm(t.p)} nach ${esc(t.to)}: ${t.off ? 'fällt aus' : [t.end && `fährt nur bis ${esc(t.end)}`, t.late > 0 && `+${t.late} Min`].filter(Boolean).join(', ') || 'pünktlich gemeldet'}</li>`).join('')}</ul>`
       : `<p>${n.plan ? 'Geplante Änderung' : 'Störung'}${n.time ? ', ' + n.time : ''}</p><div class="txt">${esc(n.text)}</div>${n.links.map(l => `<p><a href="${esc(l)}" target="_blank" rel="noopener noreferrer">Mehr dazu bei ${esc(new URL(l).hostname)}</a></p>`).join('')}`) + '</article>').join('');
+  $('dlg').showModal(); $('dlg').scrollTop = 0;
+};
+
+// ---------- Amtliche Warnungen ----------
+// Wetterwarnungen des DWD je Gemeinde, über Bright Sky. Für München gilt die Warnzelle der Innenstadt (Ludwigsvorstadt), bei Fahrten von oder nach Pasing auch die von Pasing.
+// Hochwasser, Katastrophenschutz und Polizei (warnung.bund.de) lassen sich von fremden Seiten nicht abrufen, daher nur als Link.
+const AREAS = [['Haar', 809184123], ['München', 709162002], ['Vaterstetten', 809175132], ['Pasing', 709162021, 'p']].map(([name, cell, only]) => ({name, only, q: source(5 * MIN, 30 * MIN, async () => {
+  const d = await getJson(`https://api.brightsky.dev/alerts?warn_cell_id=${cell}`);
+  return list(d?.alerts).filter(a => a && typeof a.event_de === 'string' && (a.status ?? 'actual') === 'actual' && a.response_type !== 'allclear' && !/\bTEST/i.test(`${a.event_de} ${a.headline_de ?? ''}`)).map(a => ({
+    title: event(a.event_de) || 'Wetter', level: {minor: 1, moderate: 2, severe: 3, extreme: 4}[a.severity] ?? 2,
+    from: Date.parse(a.onset ?? a.effective) || 0, to: Date.parse(a.expires) || Infinity,
+    text: plain(a.description_de), tip: plain(a.instruction_de),
+  }));
+})}));
+// „ERGIEBIGER DAUERREGEN“ → „Ergiebiger Dauerregen“
+const areas = () => AREAS.filter(a => !a.only || a.only === S.dir);
+const event = t => plain(t).toLowerCase().replace(/(^|[\s/(-])(\p{L})(\p{L}*)/gu, (m, a, b, c) => /^(mit|und|vor|in|über|oder|bis|\p{L}+em)$/u.test(b + c) ? m : a + b.toUpperCase() + c);
+const LEVEL = [, ['Wetterwarnung', 'Wetterwarnung'], ['Warnung', 'Warnung vor markantem Wetter'], ['Unwetterwarnung', 'Unwetterwarnung'], ['Extremes Unwetter', 'Warnung vor extremem Unwetter']];
+function warnings() {
+  const now = Date.now(), G = new Map();
+  for (const {name, q} of areas()) for (const a of q.data || []) {
+    if (a.to <= now) continue;
+    const k = JSON.stringify([a.title, a.level, a.from, a.to, a.text]);   // gleiche Warnung für mehrere Orte nur einmal
+    if (!G.has(k)) G.set(k, {...a, where: new Set()});
+    G.get(k).where.add(name);
+  }
+  return [...G.values()].map(a => ({...a, where: [...a.where].filter(n => n !== 'Pasing' || !a.where.has('München')).join(', ')})).sort((a, b) => b.level - a.level || a.from - b.from);
+}
+function warnTime(a) {
+  const day = t => F.day.format(t) === F.day.format(Date.now()) ? '' : F.wd.format(t) + ' ';
+  const end = !Number.isFinite(a.to) ? '' : hm(a.to) === '00:00' ? `bis ${day(a.to - 1)}24:00 Uhr` : `bis ${day(a.to)}${hm(a.to)} Uhr`;
+  return [a.from > Date.now() ? `ab ${day(a.from)}${hm(a.from)} Uhr` : '', end].filter(Boolean).join(' ');
+}
+let W = [], warnSaid = '';
+const TRI = '<svg viewBox="0 0 20 18" aria-hidden="true"><path d="M10 0 20 18H0z" fill="currentColor"/><path d="M10 6v6M10 14v2" stroke="var(--tri)" stroke-width="2"/></svg>';
+function warnLine(b, L) {
+  const x = L[0], html = x ? `<span>${TRI}<b>${LEVEL[x.level][0]}</b> ${esc(x.title)}</span><small>${esc([x.where, warnTime(x), L.length > 1 && `+${L.length - 1} weitere`].filter(Boolean).join(', '))}</small>` : '';
+  if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
+  b.hidden = !x; b.classList.toggle('sev', x?.level >= 3);
+}
+function renderWarnings() {
+  W = warnings();
+  warnLine($('warn'), W.filter(a => a.level > 1));     // Stufe 1 (z. B. Frost) steht nur beim Wetter
+  warnLine($('mild'), W.filter(a => a.level === 1));
+  const miss = areas().filter(a => stale(a.q)).map(a => a.name);
+  $('warnMiss').hidden = !miss.length;
+  $('warnMiss').textContent = `Amtliche Wetterwarnungen gerade nicht abrufbar für ${miss.join(', ')}.`;
+  const say = W.filter(a => a.level >= 3).map(a => `${LEVEL[a.level][0]} ${a.title}, ${a.where}, ${warnTime(a)}`).join('. ');
+  if (say !== warnSaid) { warnSaid = say; $('warnS').textContent = say; }
+}
+$('warn').onclick = $('mild').onclick = () => {
+  const at = areas().map(a => a.q.at).filter(Boolean);
+  $('dlgT').textContent = 'Amtliche Warnungen'; $('dlgS').textContent = `Deutscher Wetterdienst, Stand ${hm(Math.min(...at))} Uhr`;
+  $('dlgB').innerHTML = W.map(a => `<article><h3>${esc(a.title)}</h3><p>${LEVEL[a.level][1]}, Stufe ${a.level} von 4<br>${esc(a.where)}${warnTime(a) ? ', ' + warnTime(a) : ''}</p><div class="txt">${esc(a.text)}</div>${a.tip ? `<div class="txt">${esc(a.tip)}</div>` : ''}</article>`).join('') +
+    `<article><p>München gilt hier für die Innenstadt${S.dir === 'p' ? ', Pasing wird zusätzlich geprüft' : ''}. Hochwasser, Katastrophenschutz und Polizei sind nicht enthalten.</p><p><a href="https://www.dwd.de/DE/wetter/warnungen_gemeinden/warnWetter_node.html" target="_blank" rel="noopener noreferrer">Warnungen beim DWD</a></p><p><a href="https://warnung.bund.de/meldungen" target="_blank" rel="noopener noreferrer">Alle Warnungen bei warnung.bund.de</a></p></article>`;
   $('dlg').showModal(); $('dlg').scrollTop = 0;
 };
 
@@ -265,13 +443,17 @@ const reachable = f => (bus.data || []).filter(b => f(b) && !b.sev && minute(b.o
 function render() {
   const now = Date.now(), ort = DIRS[S.dir].ort, w = walk();
   $('clock').textContent = hm(now); $('date').textContent = F.top.format(now);
-  for (const b of $('dir').children) b.setAttribute('aria-pressed', b.dataset.v === S.dir);
+  for (const b of $('dir').children) {
+    b.setAttribute('aria-pressed', b.dataset.v === S.dir);
+    b.textContent = where(b.dataset.v);
+  }
+  $('back').setAttribute('aria-pressed', S.back); $('walk').hidden = S.back;
   $('walkO').textContent = w == null ? 'offen' : w + ' Min'; $('chgO').textContent = S.change + ' Min';
   $('walk').children[1].disabled = w == null || w <= 0;
   shown = [];
 
   // Störungen je Quelle getrennt
-  const L = [], mvg = [bus, train].filter(stale), at = mvg.filter(q => q.data).map(q => q.at);
+  const L = [], mvg = active().filter(stale), at = mvg.filter(q => q.data).map(q => q.at);
   if (mvg.length) L.push('Fahrplandaten der MVG gerade nicht erreichbar. ' + (at.length ? `Angezeigt werden Daten von ${hm(Math.min(...at))} Uhr.` : ''));
   if (stale(wx)) L.push('Wetterdaten gerade nicht erreichbar. ' + (wx.data ? `Angezeigt werden Daten von ${hm(wx.at)} Uhr.` : ''));
   const lost = L.map(t => `<p>${t}</p>`).join('');
@@ -279,9 +461,13 @@ function render() {
   $('lost').hidden = !L.length;
 
   let first = null, rows = '';
-  {
+  if (S.back) {
+    const R = renderBack();
+    if (R) { first = R.first; if (first) $('track').innerHTML = trackHtml(first); rows = R.rest.map(x => connRow(x.b, x.c)).join(''); }
+  } else {
     const B = reachable(toHaar), ride = S.ride[START.id]?.min;
     if (!bus.data || !train.data) headline(bus.fails || train.fails ? 'Keine Daten' : 'Lädt …', '');
+    else if (!B.some(b => !b.off) && open([bus])) headline('Lädt …', 'Fahrten werden noch einmal geprüft.');
     else if (!B.some(b => !b.off)) headline('Keine 241 gefunden', B.length ? 'Alle gemeldeten Fahrten fallen aus.' : 'Zurzeit sind keine Fahrten zu Haar (S) gemeldet.');
     else if (!ride) {
       const b = B.find(x => !x.off);
@@ -297,14 +483,16 @@ function render() {
         const rest = C.filter(x => x.c !== first && (x.c || x.b.off)).slice(0, 4);
         shown = [first.s, ...rest.filter(x => x.c).map(x => x.c.s)];
         rows = rest.map(x => connRow(x.b, x.c)).join('');
-      } else headline('Kein Anschluss gefunden', `241 um ${hm(B.find(b => !b.off).d)} ab ${START.name}, danach ist keine S-Bahn Richtung ${ort} gemeldet.`);
+      } else if (open([bus, train])) headline('Lädt …', 'Verbindungen werden noch einmal geprüft.');
+      else headline('Kein Anschluss gefunden', `241 um ${hm(B.find(b => !b.off).d)} ab ${START.name}, danach ist keine S-Bahn Richtung ${ort} gemeldet.`);
     }
   }
   $('track').hidden = !first;
   $('sConn').hidden = !rows; $('conn').innerHTML = rows && `<ul class="rows">${rows}</ul>`;
-  const ok = [bus.at, train.at].filter(Boolean);
+  const ok = active().map(q => q.at).filter(Boolean);
   $('upd').textContent = ok.length ? `Fahrplan von ${hm(Math.min(...ok))} Uhr${wx.at ? `, Wetter von ${hm(wx.at)} Uhr` : ''}${stale(news) ? '. MVG-Meldungen nicht abrufbar' : ''}` : '';
   renderNotices();
+  renderWarnings();
   renderWeather();
   askRoutes();
 }
@@ -446,12 +634,13 @@ $('chg').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   S.change = Math.min(15, Math.max(1, S.change + +b.dataset.d)); save(); render();
 };
-$('dir').onclick = e => { const b = e.target.closest('button'); if (b) { S.dir = b.dataset.v; save(); render(); } };
+$('dir').onclick = e => { const b = e.target.closest('button'); if (b) { S.dir = b.dataset.v; save(); render(); poll(); } };
+$('back').onclick = () => { S.back = !S.back; save(); render(); poll(); };
 
 function poll(force) {
   if (document.hidden) return;                // im Hintergrund wird nichts geladen
   wxNext();
-  return Promise.all([bus.run(force), train.run(force), wx.run(force), news.run(force)]);
+  return Promise.all([...active().map(q => q.run(force)), S.back && later.run(force), wx.run(force), news.run(force), ...areas().map(a => a.q.run(force))]);
 }
 let lastRef = 0;
 $('ref').onclick = async () => {
@@ -462,7 +651,7 @@ $('ref').onclick = async () => {
   $('ref').disabled = false; $('ref').textContent = 'Aktualisieren';
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); poll(); } });
-addEventListener('online', () => { for (const q of [bus, train, wx, news]) if (q.fails) q.next = 0; poll(); });
+addEventListener('online', () => { for (const q of [bus, train, busHaar, later, from.m, from.v, wx, news, ...AREAS.map(a => a.q)]) if (q.fails) q.next = 0; poll(); });
 let last = -1;
 setInterval(() => {
   if (document.hidden) return;
