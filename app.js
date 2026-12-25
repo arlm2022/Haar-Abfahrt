@@ -318,7 +318,7 @@ const grund = t => t.info ? `<em class="why">${esc(t.info)}</em>` : '';
 
 function trackHtml(c) {
   const z = arrival(c), w = S.back ? null : walk(), {A, B} = c;
-  return (w == null ? '' : `<li class="gap"><b>${hm(c.leave)}</b><span>Losgehen</span><small>${w} Min zu Fuß</small></li>`) +
+  return (w == null ? '' : `<li class="gap weg"><b>${hm(c.leave)}</b><span class="los">${goText(c.A.d)}</span><small>${w} Min zu Fuß</small></li>`) +
     `<li class="l${esc(A.line)}"><b>${A.ca ? '<small>ca.</small>' : ''}${hm(A.d)}</b><span>${esc(A.name)}</span><small>${badge(A.line)} ${A.small}</small>${grund(A)}</li>` +
     `<li class="gap"><b>${hm(c.a)}</b><span>Haar (S)</span><small>${change(c)}</small></li>` +
     `<li class="l${esc(B.line)}"><b>${hm(B.d)}</b><span>${B.name}</span><small>${badge(B.line)} ${B.small}</small>${grund(B)}</li>` +
@@ -328,9 +328,9 @@ function trackHtml(c) {
 function connRow(b, c) {
   if (b.off) return `<li class="off"><div class="t">${hm(b.p)}${dayNote(b.p)}</div><div class="m">${badge('241')}<span class="note">${S.back ? 'Ab Haar (S), fällt aus' : 'Fällt aus'}</span>${b.info ? `<small>${esc(b.info)}</small>` : ''}</div><div class="r"></div></li>`;
   const z = arrival(c), {A, B} = c;
-  return `<li><div class="t">${A.ca || ''}${hm(A.d)}${lateTxt(A)}${dayNote(A.d)}${S.back || walk() == null ? `<small>${inMin(A.d)}</small>` : `<small>los ${hm(c.leave)}</small>`}</div>` +
-    `<div class="m">${badge(A.line)}<span aria-hidden="true">→</span>${badge(B.line)}<span>${hm(B.d)}${lateTxt(B)}${B.g == null ? '' : ', ' + gleis(B)}</span><small>${change(c)}</small>${c.s.info ? `<small>${esc(c.s.info)}</small>` : ''}${c.why ? `<small>${esc(c.why)}</small>` : ''}</div>` +
-    `<div class="r">${z ? `${z.ca}${hm(z.t)}<small>${z.kurz}</small>` : ''}<small>${connSrc(c)}</small></div></li>`;
+  return `<li><div class="t">${A.ca ? '<i>ca.</i> ' : ''}${hm(A.d)}${lateTxt(A)}${dayNote(A.d)}${S.back || walk() == null ? `<small>${inMin(A.d)}</small>` : `<small>los ${hm(c.leave)}</small>`}</div>` +
+    `<div class="m">${badge(A.line)}<span class="to" aria-hidden="true">→</span>${badge(B.line)}<span>${hm(B.d)}${lateTxt(B)}</span><small>${B.g == null ? '' : gleis(B) + ', '}${change(c)}</small>${c.s.info ? `<small>${esc(c.s.info)}</small>` : ''}${c.why ? `<small>${esc(c.why)}</small>` : ''}</div>` +
+    `<div class="r">${z ? `${z.ca}${hm(z.t)}<small class="ort">${z.kurz}</small>` : ''}<small>${connSrc(c)}</small></div></li>`;
 }
 
 // ---------- Störungen ----------
@@ -371,6 +371,7 @@ function renderNotices() {
   const html = x ? `<span><b>${x.plan ? 'Geplant' : 'Störung'}</b> ${x.lines.map(l => `<span class="nr">${esc(l)}</span>`).join(' ')} <span>${esc(x.title)}</span></span>${sub ? `<small>${esc(sub)}</small>` : ''}` : '';
   if (html !== incHtml) { incHtml = html; b.innerHTML = html; }
   b.hidden = !x; b.classList.toggle('plan', !!x?.plan);
+  const at = $(x?.plan ? 'incPlan' : 'incTop'); if (b.parentNode !== at) at.append(b);   // Geplantes steht unter der Strecke
   const say = N.filter(n => !n.plan).map(n => `Störung ${n.lines.join(', ')}: ${n.title}`).join('. ');
   if (say !== incSaid) { incSaid = say; $('incS').textContent = say; }
 }
@@ -415,7 +416,7 @@ function warnTime(a) {
 let W = [], warnSaid = '';
 const TRI = '<svg viewBox="0 0 20 18" aria-hidden="true"><path d="M10 0 20 18H0z" fill="currentColor"/><path d="M10 6v6M10 14v2" stroke="var(--tri)" stroke-width="2"/></svg>';
 function warnLine(b, L) {
-  const x = L[0], html = x ? `<span>${TRI}<b>${LEVEL[x.level][0]}</b> ${esc(x.title)}</span><small>${esc([x.where, warnTime(x), L.length > 1 && `+${L.length - 1} weitere`].filter(Boolean).join(', '))}</small>` : '';
+  const x = L[0], html = x ? `<span>${TRI}<b>${LEVEL[x.level][0]}</b> ${esc(x.title)}</span><small>${esc([x.where === 'Haar, München, Vaterstetten' ? '' : x.where, warnTime(x), L.length > 1 && `+${L.length - 1} weitere`].filter(Boolean).join(', '))}</small>` : '';
   if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
   b.hidden = !x; b.classList.toggle('sev', x?.level >= 3);
 }
@@ -451,9 +452,10 @@ function render() {
   $('clock').textContent = hm(now); $('date').textContent = F.top.format(now);
   for (const b of $('dir').children) {
     b.setAttribute('aria-pressed', b.dataset.v === S.dir);
-    b.textContent = where(b.dataset.v);
+    b.setAttribute('aria-label', where(b.dataset.v));
   }
-  $('back').setAttribute('aria-pressed', S.back); $('setup').hidden = S.back || w != null;
+  for (const b of $('way').children) b.setAttribute('aria-pressed', (b.dataset.b === '1') === S.back);
+  $('setup').hidden = S.back || w != null;
   $('walkO').textContent = w == null ? 'offen' : w + ' Min'; $('chgO').textContent = S.change + ' Min';
   $('walk').children[1].disabled = w == null || w <= 0;
   shown = [];
@@ -485,7 +487,7 @@ function render() {
       if (first) {
         const off = B.filter(b => b.off && b.p < first.b.p);
         headline(lead(first.b.d),
-          off.map(b => `241 um ${hm(b.p)} fällt aus. `).join('') + (first.why || ''), goText(first.b.d));
+          off.map(b => `241 um ${hm(b.p)} fällt aus. `).join('') + (first.why || ''));
         $('track').innerHTML = trackHtml(first);
         const rest = C.filter(x => x.c !== first && (x.c || x.b.off)).slice(0, 4);
         shown = [first.s, ...rest.filter(x => x.c).map(x => x.c.s)];
@@ -497,7 +499,8 @@ function render() {
   $('track').hidden = !first;
   $('sConn').hidden = !rows; $('conn').innerHTML = rows && `<ul class="rows">${rows}</ul>`;
   const ok = active().map(q => q.at).filter(Boolean);
-  $('upd').textContent = ok.length ? `Fahrplan von ${hm(Math.min(...ok))} Uhr${wx.at ? `, Wetter von ${hm(wx.at)} Uhr` : ''}${stale(news) ? '. MVG-Meldungen nicht abrufbar' : ''}` : '';
+  $('upd').textContent = ok.length ? `Stand ${hm(Math.min(...ok))} Uhr${stale(news) ? ', MVG-Meldungen nicht abrufbar' : ''}` : '';
+  $('wxAt').textContent = wx.at ? `Wetter von ${hm(wx.at)} Uhr` : '';
   renderNotices();
   renderWarnings();
   renderWeather();
@@ -643,7 +646,7 @@ $('chg').onclick = e => {
   S.change = Math.min(15, Math.max(1, S.change + +b.dataset.d)); save(); render();
 };
 $('dir').onclick = e => { const b = e.target.closest('button'); if (b) { S.dir = b.dataset.v; save(); render(); poll(); } };
-$('back').onclick = () => { S.back = !S.back; save(); render(); poll(); };
+$('way').onclick = e => { const b = e.target.closest('button'); if (b) { S.back = b.dataset.b === '1'; save(); render(); poll(); } };
 
 function poll(force) {
   if (document.hidden) return;                // im Hintergrund wird nichts geladen
@@ -654,9 +657,9 @@ let lastRef = 0;
 $('ref').onclick = async () => {
   if (Date.now() - lastRef < 5000) return;    // nicht öfter als alle 5 Sekunden
   lastRef = Date.now();
-  $('ref').disabled = true; $('ref').textContent = 'Lädt …';
+  $('ref').disabled = true; $('refT').textContent = 'Lädt …';
   await poll(true);
-  $('ref').disabled = false; $('ref').textContent = 'Aktualisieren';
+  $('ref').disabled = false; $('refT').textContent = 'Aktualisieren';
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); poll(); } });
 addEventListener('online', () => { for (const q of [bus, train, busHaar, later, from.m, from.v, wx, news, ...AREAS.map(a => a.q)]) if (q.fails) q.next = 0; poll(); });
