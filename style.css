@@ -110,6 +110,10 @@ section{padding-block:22px}
 
 .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 24px;margin-bottom:12px}
 .set{scroll-margin-top:12px}
+summary{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;min-height:48px;padding:6px 34px 6px 0;position:relative;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+summary small{font-size:15px;line-height:1.4;color:var(--soft)}
+summary::after{content:"";position:absolute;right:6px;top:50%;width:9px;height:9px;margin-top:-8px;border:solid var(--act);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}details[open]>summary::after{margin-top:-2px;transform:rotate(225deg)}
+.set,footer{padding-block:8px}.set .ctl{padding-block:6px 12px}
 .ctl{display:grid;gap:8px}
 .step{display:flex;align-items:center;gap:8px}.step span{flex:1}
 .step button{width:48px;min-height:48px;border:1px solid var(--rule);background:var(--fill);color:var(--act);font-size:22px;font-weight:600;line-height:1;flex:none}
@@ -156,8 +160,8 @@ dialog::backdrop{background:#0009}/* ältere Browser kennen hier keine Variablen
 .strip svg{width:32px;height:32px}.strip b{font-size:20px}#days b{font-size:18px}
 .strip small{font-size:14px;color:var(--soft)}.strip .risk{color:var(--rain);font-weight:600;white-space:nowrap}
 
-footer{background:var(--fill);padding-block:22px 32px;font-size:14px;color:var(--soft)}
-footer .w{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:center}
+footer{background:var(--fill);font-size:14px;color:var(--soft)}
+footer h2{color:var(--ink)}.src{padding-block:4px 20px;display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:center}
 .lost{background:var(--fill);color:var(--ink);font-weight:600}.lost .w{padding-block:12px}
 
 .msg{color:var(--soft);padding:6px 0}
@@ -192,7 +196,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 }
 @media(min-width:721px) and (max-height:480px){.top{padding-block:6px 14px}.bar{margin-top:6px}.go{margin-top:8px}.go h1{font-size:40px}#track{margin-top:12px}}
 @media(min-width:1000px){
-.top{padding-block:18px 32px}.clock{font-size:40px}.go{margin-top:24px}section{padding-block:28px}
+.top{padding-block:18px 32px}.clock{font-size:40px}.go{margin-top:24px}section:not(.set){padding-block:28px}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:56px;max-width:1120px;margin:0 auto;padding-inline:20px}
 .duo>section+section{border:0}.wetter{align-self:start;margin-block:20px;border-radius:14px;padding:20px}.duo .w{padding:0}.duo section[hidden]+section{grid-column:1/-1}
 .ctl{display:flex;gap:40px;max-width:none}
