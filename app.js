@@ -547,19 +547,19 @@ const kind = c => c == null ? ['cloud', '–'] : c === 0 ? ['sun', 'Klar'] : c =
   c <= 48 ? ['fog', 'Nebel'] : c <= 57 ? ['rain', c >= 56 ? 'Gefrierender Niesel' : 'Niesel'] : c <= 67 ? ['rain', c >= 66 ? 'Gefrierender Regen' : 'Regen'] : c <= 77 ? ['snow', 'Schnee'] :
   c <= 82 ? ['rain', 'Schauer'] : c <= 86 ? ['snow', 'Schneeschauer'] : ['storm', 'Gewitter'];
 const SHAPE = {
-  c: '<path d="M9 24a6 6 0 0 1 .8-12A8 8 0 0 1 25 13.5 5.4 5.4 0 0 1 24.500 24z" style="fill:CC"/>',
-  d: '<path d="M11 26l-1.500 4M17 26l-1.500 4M23 26l-1.500 4" style="stroke:RR" stroke-width="2.400" stroke-linecap="round"/>',
-  s: '<circle cx="16" cy="16" r="6.500" fill="#f5a800"/><path d="M16 3v3.500M16 25.500V29M3 16h3.500M25.500 16H29M6.800 6.800l2.500 2.500M22.700 22.700l2.500 2.500M6.800 25.200l2.500-2.500M22.700 9.300l2.500-2.500" stroke="#f5a800" stroke-width="2.400" stroke-linecap="round"/>',
-  n: '<path d="M21 5a11.500 11.500 0 1 0 6.500 17A10 10 0 0 1 21 5z" fill="#f5a800"/>',
-  f: '<g style="fill:RR"><circle cx="11" cy="28" r="1.700"/><circle cx="17" cy="29.500" r="1.700"/><circle cx="23" cy="28" r="1.700"/></g>',
-  z: '<path d="M18 20l-5 6h4l-2 5 6-7h-4l2-4z" fill="#f5a800"/>',
-  g: '<path d="M5 10h20M8 16h19M5 22h20" style="stroke:CC" stroke-width="3" stroke-linecap="round"/>',
+  c: '<path d="M9 24a6 6 0 0 1 .8-12A8 8 0 0 1 25 13.5 5.4 5.4 0 0 1 24.500 24z" style="fill:var(--cloud)"/>',
+  d: '<path d="M11 26l-1.500 4M17 26l-1.500 4M23 26l-1.500 4" style="stroke:var(--drop)" stroke-width="2.400" stroke-linecap="round"/>',
+  s: '<circle cx="16" cy="16" r="6.500" style="fill:var(--sun)"/><path d="M16 3v3.500M16 25.500V29M3 16h3.500M25.500 16H29M6.800 6.800l2.500 2.500M22.700 22.700l2.500 2.500M6.800 25.200l2.500-2.500M22.700 9.300l2.500-2.500" style="stroke:var(--sun)" stroke-width="2.400" stroke-linecap="round"/>',
+  n: '<path d="M21 5a11.500 11.500 0 1 0 6.500 17A10 10 0 0 1 21 5z" style="fill:var(--sun)"/>',
+  f: '<g style="fill:var(--drop)"><circle cx="11" cy="28" r="1.700"/><circle cx="17" cy="29.500" r="1.700"/><circle cx="23" cy="28" r="1.700"/></g>',
+  z: '<path d="M18 20l-5 6h4l-2 5 6-7h-4l2-4z" style="fill:var(--sun)"/>',
+  g: '<path d="M5 10h20M8 16h19M5 22h20" style="stroke:var(--cloud)" stroke-width="3" stroke-linecap="round"/>',
 };
-function icon(code, day, onBlue) {
+function icon(code, day) {
   const [k, name] = kind(code), sky = day === 0 ? SHAPE.n : SHAPE.s;
   const p = {rain: SHAPE.c + SHAPE.d, cloud: SHAPE.c, sun: sky, snow: SHAPE.c + SHAPE.f, storm: SHAPE.c + SHAPE.z, fog: SHAPE.g,
     part: `<g transform="translate(9 -3) scale(.72)">${sky}</g><g transform="translate(-1 4) scale(.92)">${SHAPE.c}</g>`}[k];
-  return `<svg viewBox="0 0 32 32" fill="none" role="img" aria-label="${name}">${p.replace(/CC/g, onBlue ? '#fff' : 'light-dark(#8b93a3,#a5adbb)').replace(/RR/g, onBlue ? '#bcd3ff' : 'var(--rain)')}</svg>`;
+  return `<svg viewBox="0 0 32 32" fill="none" role="img" aria-label="${name}">${p}</svg>`;
 }
 const has = v => typeof v === 'number' && Number.isFinite(v);
 const num = (v, dec = 0) => { const s = v.toFixed(dec).replace(/^-(0([.]0+)?)$/, '$1'); return s.replace('-', '−').replace('.', ','); };
@@ -619,7 +619,7 @@ function renderWeather() {
   const c = d.current;
   $('wx').hidden = !has(c.temperature_2m);
   if (!$('wx').hidden) {
-    $('wxi').innerHTML = icon(c.weather_code, c.is_day, true);
+    $('wxi').innerHTML = icon(c.weather_code, c.is_day);
     $('wxt').textContent = num(c.temperature_2m) + ' °C';
     $('wxn').innerHTML = kind(c.weather_code)[1] + (has(c.apparent_temperature) ? `, <i>gefühlt ${num(c.apparent_temperature)} °C</i>` : '');
   }
