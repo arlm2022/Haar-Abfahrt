@@ -388,7 +388,7 @@ function renderNotices() {
   N = notices();
   const x = N[0], b = $('inc'), more = N.length - 1;
   const sub = x && [x.trains ? effect(x.trains) : x.time, more > 0 && `+${more} weitere`].filter(Boolean).join(', ');
-  const html = x ? `<span><b>${x.plan ? 'Geplant' : 'Störung'}</b> ${x.lines.map(l => `<span class="nr">${esc(l)}</span>`).join(' ')} <span>${esc(x.title)}</span></span>${sub ? `<small>${esc(sub)}</small>` : ''}` : '';
+  const html = x ? `<span><b>${x.plan ? 'Geplant' : 'Störung'}</b> ${x.lines.map(l => `<span class="nr l${esc(l)}">${esc(l)}</span>`).join(' ')} <span>${esc(x.title)}</span></span>${sub ? `<small>${esc(sub)}</small>` : ''}` : '';
   if (html !== incHtml) { incHtml = html; b.innerHTML = html; }
   b.hidden = !x; b.classList.toggle('plan', !!x?.plan);
   const at = $(x?.plan ? 'incPlan' : 'incTop'); if (b.parentNode !== at) at.append(b);   // Geplantes steht unter der Strecke
@@ -590,7 +590,7 @@ $('warn').onclick = $('mild').onclick = () => {
 
 // ---------- Anzeige ----------
 // Die Liniennummer bekommt einen Rahmen, damit man sie nicht mit Minuten und Uhrzeiten verwechselt.
-const nr = t => esc(t).replace(/\b(241|S4|S6)\b/g, '<span class="nr">$1</span>');
+const nr = t => esc(t).replace(/\b(241|S4|S6)\b/g, '<span class="nr l$1">$1</span>');
 const headline = (h, p, go = '') => { $('goh').innerHTML = nr(h); $('gop').innerHTML = (go && `<b class="los">${esc(go)}.</b> `) + nr(p); $('gop').hidden = !go && !p; };
 const lead = dep => left(dep) <= 0 ? '241 fährt jetzt' : `241 in ${span(left(dep))}`;
 const goText = dep => { if (walk() == null) return ''; const m = left(dep) - walk() - 1; return m <= 0 ? 'Jetzt losgehen' : `In ${span(m)} losgehen`; };
