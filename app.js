@@ -300,9 +300,7 @@ function renderBack() {
   }
   const A = first.A, m = left(A.d), skip = C.slice(0, i);
   headline(m <= 0 ? `${A.line} fährt jetzt` : `${A.line} in ${span(m)}`,
-    skip.map(x => x.b.off ? `241 um ${hm(x.b.p)} fällt aus. ` : x.c.why && x.c.why + ' ').join('') + (first.why ? first.why + ' ' : '') +
-    `${A.line} um ${A.ca || ''}${hm(A.d)} ab ${z.name}, dann 241 um ${hm(first.b.d)} ab Haar (S).` +
-    (next !== first.b ? ` Schon unterwegs? Die nächste 241 ab Haar (S) fährt ${day(next.d)}.` : ''));
+    skip.map(x => x.b.off ? `241 um ${hm(x.b.p)} fällt aus. ` : x.c.why && x.c.why + ' ').join('') + (first.why || ''));
   shown = [first.s];
   return {first, rest: list(i + 1)};
 }
@@ -442,7 +440,7 @@ $('warn').onclick = $('mild').onclick = () => {
 // ---------- Anzeige ----------
 // Die Liniennummer bekommt einen Rahmen, damit man sie nicht mit Minuten und Uhrzeiten verwechselt.
 const nr = t => esc(t).replace(/\b(241|S4|S6)\b/g, '<span class="nr">$1</span>');
-const headline = (h, p, go = '') => { $('goh').innerHTML = nr(h); $('gop').innerHTML = (go && `<b class="los">${esc(go)}.</b> `) + nr(p); };
+const headline = (h, p, go = '') => { $('goh').innerHTML = nr(h); $('gop').innerHTML = (go && `<b class="los">${esc(go)}.</b> `) + nr(p); $('gop').hidden = !go && !p; };
 const lead = dep => left(dep) <= 0 ? '241 fährt jetzt' : `241 in ${span(left(dep))}`;
 const goText = dep => { if (walk() == null) return ''; const m = left(dep) - walk() - 1; return m <= 0 ? 'Jetzt losgehen' : `In ${span(m)} losgehen`; };
 // Fahrten, die man zu Fuß noch erreicht (Fußweg + 1 Min Reserve)
@@ -487,7 +485,7 @@ function render() {
       if (first) {
         const off = B.filter(b => b.off && b.p < first.b.p);
         headline(lead(first.b.d),
-          off.map(b => `241 um ${hm(b.p)} fällt aus. `).join('') + `241 um ${hm(first.b.d)} ab ${START.name}, dann ${first.s.line} um ${hm(first.s.d)}.` + (first.why ? ' ' + first.why : ''), goText(first.b.d));
+          off.map(b => `241 um ${hm(b.p)} fällt aus. `).join('') + (first.why || ''), goText(first.b.d));
         $('track').innerHTML = trackHtml(first);
         const rest = C.filter(x => x.c !== first && (x.c || x.b.off)).slice(0, 4);
         shown = [first.s, ...rest.filter(x => x.c).map(x => x.c.s)];
