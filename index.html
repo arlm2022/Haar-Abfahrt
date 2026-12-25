@@ -14,8 +14,8 @@
 <link rel="preconnect" href="https://www.mvg.de" crossorigin>
 <link rel="preconnect" href="https://api.brightsky.dev" crossorigin>
 <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
-<script src="start.js?v=19"></script>
-<link rel="stylesheet" href="style.css?v=19">
+<script src="start.js?v=20"></script>
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body class="lade">
 <div class="lost" id="lost" role="status" hidden><div class="w" id="lostT"></div></div>
@@ -68,6 +68,12 @@
 </div></section>
 </div>
 
+<section id="sAbf" hidden><div class="w">
+<div class="head"><h2>Müllabfuhr</h2></div>
+<ol class="abf" id="abf" role="list"></ol>
+<p class="msg" id="abfN" hidden></p>
+</div></section>
+
 <section id="sSet" class="set"><details class="w" id="setD">
 <summary><h2>Einstellungen</h2><small id="setNow"></small></summary>
 <div class="ctl" id="ctl">
@@ -79,13 +85,14 @@
 <dialog id="dlg" aria-labelledby="dlgT"><div class="dlg"><div class="head"><div><h2 id="dlgT"></h2><p id="dlgS"></p></div><button id="dlgX">Schließen</button></div><div id="dlgB"></div></div></dialog>
 
 <footer><details class="w">
-<summary><h2>Datenquellen</h2><small>MVG, Open-Meteo, DWD</small></summary>
+<summary><h2>Datenquellen</h2><small>MVG, Open-Meteo, DWD, Stadt Haar</small></summary>
 <div class="src">
-<p>Fahrplandaten: MVG. Wetter: <a href="https://open-meteo.com/">Open-Meteo</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>. Wetterwarnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über <a href="https://brightsky.dev/">Bright Sky</a>.<br>Privates Projekt, kein Angebot der MVG oder des MVV. Alle Angaben ohne Gewähr.</p>
+<p>Fahrplandaten: MVG. Wetter: <a href="https://open-meteo.com/">Open-Meteo</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>. Wetterwarnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über <a href="https://brightsky.dev/">Bright Sky</a>. Müllabfuhr: <a href="https://www.stadt-haar.de/muellfahrplan">Müllfahrplan der Stadt Haar</a>, übertragen aus den Ausgaben 2026 und 2027.<br>Privates Projekt, kein Angebot der MVG, des MVV oder der Stadt Haar. Alle Angaben ohne Gewähr.</p>
 <p><a href="https://verkehrslage.db.info/de/region/DB_SBahn_Muenchen" target="_blank" rel="noopener noreferrer">Störungen der S-Bahn München bei der DB</a><br><a href="https://warnung.bund.de/meldungen" target="_blank" rel="noopener noreferrer">Hochwasser und weitere amtliche Warnungen beim Bund</a></p>
 </div>
 </details></footer>
 <noscript>Diese Seite braucht JavaScript.</noscript>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
+<script src="muell.js?v=20"></script>
 </body>
 </html>
