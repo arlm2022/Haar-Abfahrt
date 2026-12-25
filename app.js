@@ -41,6 +41,7 @@ const START = {id: 'de:09184:2165', name: 'Freibadstraße'};
 const KNAPP = 5;                             // unter 5 Min: „Knapper Umstieg“
 const LOST = 10;                             // ab so vielen verlorenen Minuten werden Wege ohne S-Bahn gezeigt
 let verlust = 0;                               // Verlust der nächsten Verbindung durch die S-Bahn, in ms
+let busVerlust = 0;                            // dasselbe durch einen Ausfall oder eine Verspätung der 241
 const KEY = 'haar-abfahrt';
 const intIn = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 const S = {dir: 'm', back: false, walk: {}, change: 3, ride: {}};
@@ -166,7 +167,7 @@ const legs = async (from, to, type, at) => {
   const u = `${MVG}routes?originStationGlobalId=${from}&destinationStationGlobalId=${to}&routingDateTime=${encodeURIComponent(new Date(at).toISOString())}&routingDateTimeIsArrival=false&transportTypes=${type}`;
   return list(await getJson(u)).flatMap(r => r.parts || [])
     .filter(p => p.from?.stationGlobalId === from && p.to?.stationGlobalId === to)
-    .map(p => ({line: p.line?.label, p: Date.parse(p.from.plannedDeparture), min: Math.round((Date.parse(p.to.plannedDeparture) - Date.parse(p.from.plannedDeparture)) / MIN)}))
+    .map(p => ({line: p.line?.label, p: Date.parse(p.from.plannedDeparture), min: Math.round((Date.parse(p.to.plannedDeparture) - Date.parse(p.from.plannedDeparture)) / MIN), off: p.isCancelled === true || !!p.line?.sev}))
     .filter(x => intIn(x.min, 1, 90));
 };
 const lookup = {ride: {next: 0, fails: 0, busy: false}, m: {next: 0, fails: 0, busy: false}, v: {next: 0, fails: 0, busy: false}, p: {next: 0, fails: 0, busy: false}, herp: {next: 0, fails: 0, busy: false}, herm: {next: 0, fails: 0, busy: false}, herv: {next: 0, fails: 0, busy: false}, rideHer: {next: 0, fails: 0, busy: false}};
@@ -244,6 +245,11 @@ function connect(b, ride) {
     A: {...b, name: START.name, small: b.late ? `<span class="late">${lateMin(b)}</span>` : `${ride} Min Fahrt`},
     B: {...s, name: gleis(s) || 'Abfahrt', small: `${s.late ? `<span class="late">${lateMin(s)}</span> ` : ''}nach ${esc(s.end || s.to)}`}};
 }
+// Was kostet das Problem der 241? Vergleich mit derselben Fahrt, wenn sie pünktlich käme. Ein dünner Fahrplan ist kein Problem.
+function busLoss(B, plan, end, da) {
+  const x = B.filter(b => b.off || b.late > 0).map(b => plan({...b, off: false, d: b.p, late: 0, ...(b.end && {end: {...b.end, d: b.end.p}})})).find(c => c?.s);
+  return x ? (da ?? Infinity) - end(x) : 0;
+}
 // Beide Richtungen werden gleich angezeigt: A = erste Fahrt, B = zweite Fahrt, Ankunft in Haar (S) um a, Umstieg x Minuten
 
 // ---------- Rückfahrt ----------
@@ -301,9 +307,10 @@ function renderBack() {
   if (far(first) && open([...active(), later])) { headline('Lädt …', 'Verbindungen werden noch einmal geprüft.'); return null; }
   const bad = C.slice(0, i < 0 ? C.length : i).find(x => x.c?.bad);
   if (bad) verlust = first ? first.b.end.d - bad.b.end.p : Infinity;
+  busVerlust = busLoss(C.slice(0, i < 0 ? C.length : i + 1).map(x => x.b), b => connectBack(b, trains), c => c.b.end.p, first && first.b.end.d);
   if (!first || left(first.A.d) > 180) {       // z. B. nach der letzten 241 des Tages
     shown = soon ? [soon.t] : [];
-    headline('Keine 241 erreichbar', (next ? `Die nächste 241 ab Haar (S) fährt ${day(next.d)}.` : 'Zurzeit sind ab Haar (S) keine Fahrten gemeldet.') +
+    headline('Keine 241 erreichbar', (next ? `Die nächste 241 ab Haar (S) fährt ${day(next.d)}.` : B.length ? 'Alle gemeldeten Fahrten ab Haar (S) fallen aus.' : 'Zurzeit sind ab Haar (S) keine Fahrten gemeldet.') +
       (soon ? ` Nächste S-Bahn zu Haar (S): ${soon.t.line} um ${soon.o.ca || ''}${hm(soon.o.d)} ab ${z.name}.` : ''));
     return {first: null, rest: list(0)};
   }
@@ -403,8 +410,9 @@ $('inc').onclick = () => {
   $('dlg').showModal(); $('dlg').scrollTop = 0;
 };
 
-// ---------- Andere Wege, wenn die S-Bahn Probleme macht ----------
-// Routenauskunft der MVG ohne S-Bahn. Abgefragt wird nur, wenn der Block sichtbar ist:
+// ---------- Andere Wege, wenn die S-Bahn oder die 241 Probleme macht ----------
+// Routenauskunft der MVG, je nach Problem ohne S-Bahn oder ohne 241; bei beiden ohne S-Bahn, aber mit einer 241, die fährt. Abgefragt wird nur, wenn der Block sichtbar ist:
+// - die 241 fällt aus oder ist verspätet und man kommt dadurch mindestens LOST Minuten später an,
 // - die S-Bahn der nächsten Verbindung fällt aus, endet vorzeitig oder ist verspätet und man verliert dadurch mindestens LOST Minuten,
 // - es ist gar keine S-Bahn erreichbar,
 // - die MVG meldet eine aktuelle Störung der S4 oder S6 auf dem gewählten Abschnitt,
@@ -413,9 +421,17 @@ const ALT_ALLE = 4 * MIN;
 const LOHNT = 5;                             // so viele Minuten früher muss man da sein, damit ein anderer Weg empfohlen wird
 const arr = x => Array.isArray(x) ? x : [];
 const ALT = new Map();                       // je Richtung: {at, tried, next, fails, busy, data}
-const altKey = () => [S.dir, S.back].join();
+let altArt = 's';                             // was gemieden wird: s = S-Bahn, b = 241, x = beide
+// Überschrift, Wege, kein Weg, Verbindung heute, Ankunft auf diesen Wegen
+const ALTTXT = {
+  s: ['Ohne S-Bahn', 'Wege ohne S-Bahn', 'Keinen Weg ohne S-Bahn', 'der S-Bahn', 'ohne S-Bahn'],
+  b: ['Ohne 241', 'Wege ohne 241', 'Keinen Weg ohne 241', 'der 241', 'ohne 241'],
+  x: ['Andere Wege', 'Andere Wege', 'Keinen anderen Weg', '241 und S-Bahn', 'auf anderen Wegen'],
+};
+const ortKey = () => [S.dir, S.back].join();
+const altKey = () => [ortKey(), altArt === 'b'].join();
 let altOn = false, altHand = '';             // altHand: Richtung, für die von Hand geöffnet wurde
-const KFZ = {TRAM: 'Tram', BUS: 'Bus', REGIONAL_BUS: 'Bus', UBAHN: 'U-Bahn', BAHN: 'Zug'};
+const KFZ = {TRAM: 'Tram', BUS: 'Bus', REGIONAL_BUS: 'Bus', UBAHN: 'U-Bahn', BAHN: 'Zug', SBAHN: 'S-Bahn'};
 const badgeAlt = r => /^(241|S4|S6)$/.test(r.line) ? badge(r.line) : `<span class="ln lx">${esc(r.type === 'TRAM' ? 'Tram ' + r.line : r.line)}</span>`;
 
 // Eine Antwort in Fahrten und Fußwege umrechnen; null, wenn etwas fehlt oder nicht (mehr) passt
@@ -424,7 +440,7 @@ function route(r) {
   let t = null, tp = null;                   // Ankunft am Umstieg: erwartet und laut Fahrplan
   for (const p of arr(r?.parts)) {
     const P = Date.parse(p?.from?.plannedDeparture), Q = Date.parse(p?.to?.plannedDeparture), type = p?.line?.transportType;
-    if (!(Q >= P) || type === 'SBAHN' || p.isCancelled || p.line.sev && type === 'BAHN') return null;
+    if (!(Q >= P) || type === 'SBAHN' && altArt !== 'b' || type === 'REGIONAL_BUS' && p.line.label === '241' && altArt === 'b' || p.isCancelled || p.line.sev && /BAHN$/.test(type)) return null;
     const from = String(p.from.name ?? ''), to = String(p.to.name ?? '');
     if (type === 'PEDESTRIAN') { legs.push({foot: Q - P, from, to}); if (t != null) { t += Q - P; tp += Q - P; } continue; }
     if (!KFZ[type]) return null;
@@ -436,6 +452,14 @@ function route(r) {
     // Für die 241 ab der festen Starthaltestelle gibt es genauere Daten
     const own = x.line === '241' && p.from.stationGlobalId === START.id && bus.data?.find(b => b.p === P && !toHaar(b));
     if (own) { if (own.off) return null; x = {...x, d: own.d, late: own.late, live: own.live, a: Math.max(x.a, Q + own.late * MIN)}; }
+    // Ebenso für die S-Bahn in Haar (S)
+    const zug = type === 'SBAHN' && [p.from, p.to].some(o => o.stationGlobalId === HAAR) && dirTrains().find(z => z.line === x.line && z.p === (p.from.stationGlobalId === HAAR ? P : Q));
+    if (zug) {
+      if (zug.off || zug.sev || tooShort(zug.end || zug.to)) return null;
+      if (p.from.stationGlobalId === HAAR) x = {...x, d: zug.d, late: zug.late, live: zug.live, g: zug.g, gNew: zug.gNew, a: Math.max(zug.d, Q + zug.late * MIN)};
+    }
+    // Beim Umstieg in Haar (S) gilt die eingestellte Zeit
+    if (t != null && altArt === 'b' && p.from.stationGlobalId === HAAR && x.d - t < S.change * MIN) return null;
     // Umstieg geht durch Verspätung verloren
     if (t != null && minute(x.d) < minute(t) && x.d - t < Math.min(0, P - tp)) return null;
     x.wait = t == null ? 0 : Math.max(0, minute(x.d) - minute(t));
@@ -460,7 +484,7 @@ async function askAlt(force) {
   q.busy = true; q.tried = now;
   const z = DIRS[S.dir].ziel, at = now + (S.back || walk() == null ? 0 : walk() + 1) * MIN;
   try {
-    const d = await getJson(`${MVG}routes?originStationGlobalId=${S.back ? z : START.id}&destinationStationGlobalId=${S.back ? START.id : z}&routingDateTime=${encodeURIComponent(new Date(at).toISOString())}&routingDateTimeIsArrival=false&transportTypes=UBAHN,TRAM,BUS,REGIONAL_BUS,BAHN`);
+    const d = await getJson(`${MVG}routes?originStationGlobalId=${S.back ? z : START.id}&destinationStationGlobalId=${S.back ? START.id : z}&routingDateTime=${encodeURIComponent(new Date(at).toISOString())}&routingDateTimeIsArrival=false&transportTypes=${altArt === 'b' ? 'SBAHN,' : ''}UBAHN,TRAM,BUS,REGIONAL_BUS,BAHN`);
     if (!Array.isArray(d)) throw new Error('unerwartete Antwort');
     q.data = d; q.at = Date.now(); q.fails = 0; q.next = q.at + ALT_ALLE;
   } catch (e) { console.warn('Andere Wege:', e.message); q.fails++; q.next = Date.now() + Math.min(15 * MIN, MIN * 2 ** q.fails); }
@@ -479,7 +503,7 @@ function altTrack(r) {
       t += l.foot; ort = ''; return;
     }
     if (ort) h += `<li class="gap"><b>${hm(t)}</b><span>${esc(ort)}</span><small>${l.wait ? l.wait + ' Min Umstieg' : 'Direkt umsteigen'}</small></li>`;
-    h += `<li class="${/^(241)$/.test(l.line) ? 'l241' : 'lx'}"><b>${hm(l.d)}</b><span>${ort === l.from ? gleis(l) || 'Abfahrt' : esc(l.from)}</span><small>${badgeAlt(l)} ${l.late ? `<span class="late">${lateMin(l)}</span> ` : ''}${KFZ[l.type]} nach ${wohin(l)}</small>` +
+    h += `<li class="${/^(241|S4|S6)$/.test(l.line) ? 'l' + l.line : 'lx'}"><b>${hm(l.d)}</b><span>${ort === l.from ? gleis(l) || 'Abfahrt' : esc(l.from)}</span><small>${badgeAlt(l)} ${l.late ? `<span class="late">${lateMin(l)}</span> ` : ''}${KFZ[l.type]} nach ${wohin(l)}</small>` +
       `<em class="leg">${[l.late && `geplant ${hm(l.p)}`, `${minute(l.a) - minute(l.d)} Min Fahrt`, src(l.live, at.at, old)].filter(Boolean).join(', ')}</em>${grund(l)}</li>`;
     t = l.a; ort = l.to;
   });
@@ -496,23 +520,26 @@ function altRow(r, sArr) {
 function renderAlt(first) {
   const stoer = N.filter(n => !n.plan && n.lines.some(l => l !== '241')), halte = DIRS[S.dir].halte;
   const gemeldet = stoer.some(n => !n.trains && (!n.at.length || n.at.some(id => halte.includes(id))));
-  const auto = verlust >= LOST * MIN || gemeldet;
-  if (altHand && (altHand !== altKey() || !stoer.length)) altHand = '';
+  const zug = verlust >= LOST * MIN || gemeldet, bus = busVerlust >= LOST * MIN, auto = zug || bus, V = Math.max(verlust, busVerlust);
+  if (altHand && (altHand !== ortKey() || !stoer.length)) altHand = '';
+  altArt = bus ? zug ? 'x' : 'b' : 's';
+  const [titel, wegeT, keinen, mitWas, wegOhne] = ALTTXT[altArt];
   altOn = auto || !!altHand;
   $('altB').hidden = altOn || !stoer.length;
   $('alt').hidden = !altOn;
   if (!altOn) { setRows('altR', ''); return; }
+  if ($('altH').textContent !== titel) $('altH').textContent = titel;
   const q = ALT.get(altKey()), R = q?.data ? routesNow() : [], z = first && arrival(first);
   const besser = z ? R.filter(r => minute(z.t) - minute(r.arr) >= LOHNT) : R;
   let text = '', L = besser.slice(0, 3), link = false;
-  if (!q?.data) { link = q?.fails > 0; text = link ? 'Wege ohne S-Bahn sind gerade nicht abrufbar.' : 'Wege ohne S-Bahn werden gesucht …'; }
-  else if (!R.length) { link = !q.busy; text = 'Keinen Weg ohne S-Bahn gefunden.'; }
+  if (!q?.data) { link = q?.fails > 0; text = link ? `${wegeT} sind gerade nicht abrufbar.` : `${wegeT} werden gesucht …`; }
+  else if (!R.length) { link = !q.busy; text = `${keinen} gefunden.`; }
   else if (z) {
     const mit = `${z.ca}um ${hm(z.t)}`, da = hm(R[0].arr), nah = minute(z.t) - minute(R[0].arr);
-    if (verlust < LOST * MIN) {                // nur gemeldet: ob der Zug wirklich fährt, ist offen
+    if (V < LOST * MIN) {                // nur gemeldet: ob der Zug wirklich fährt, ist offen
       text = `Wenn die ${first.s.line} wie angezeigt fährt, bist du ${mit} da, ohne S-Bahn um ${da}.`; L = R.slice(0, 3);
-    } else if (besser.length) text = `Mit der S-Bahn bist du erst ${mit} da.`;
-    else { text = nah > 0 ? `Ohne S-Bahn bist du kaum früher da: um ${da} statt ${mit}.` : `Warten ist schneller: Mit der ${first.s.line} bist du ${mit} da, ohne S-Bahn erst um ${da}.`; L = R.slice(0, 1); }
+    } else if (besser.length) text = `Mit ${mitWas} bist du erst ${mit} da.`;
+    else { text = nah > 0 ? `${wegOhne[0].toUpperCase() + wegOhne.slice(1)} bist du kaum früher da: um ${da} statt ${mit}.` : `Warten ist schneller: Mit der ${altArt === 's' ? first.s.line : '241'} bist du ${mit} da, ${wegOhne} erst um ${da}.`; L = R.slice(0, 1); }
   }
   if ($('altT').textContent !== text) $('altT').textContent = text;
   $('altT').hidden = !text; $('altL').hidden = !link;
@@ -520,7 +547,83 @@ function renderAlt(first) {
   // Sind alle bekannten Wege verpasst, früher neu fragen; askAlt fragt höchstens einmal je Minute
   askAlt(!!q?.data?.length && !R.length);
 }
-$('altB').onclick = () => { altHand = altKey(); render(); $('alt').focus({preventScroll: true}); };
+$('altB').onclick = () => { altHand = ortKey(); render(); $('alt').focus({preventScroll: true}); };
+
+// ---------- Letzte Verbindung ----------
+// Ab 20 Uhr. Als letzte gilt eine 241 nur, wenn in den Daten danach die Nachtpause und die erste Fahrt am Morgen stehen;
+// sonst könnten Fahrten fehlen, und es wird nichts gezeigt. Die S-Bahnen dazu kommen aus der Routenauskunft (wenige Abfragen je Abend).
+const PAUSE = 3 * HOUR;
+const abend = () => { const h = hour(Date.now()); return h >= 20 || h < 4; };
+const NIGHT = new Map();
+let nightBusy = false;
+function nightLegs(from, to, type, at) {
+  const k = [from, to, type, at].join('|'), q = NIGHT.get(k) ?? {fails: 0, next: 0, data: null};
+  NIGHT.set(k, q);
+  if (!nightBusy && Date.now() >= q.next && !document.hidden && navigator.onLine) {
+    nightBusy = true;
+    legs(from, to, type, at).then(d => { q.data = d; q.fails = 0; q.next = Date.now() + HOUR; }, e => { console.warn('Letzte Verbindung:', e.message); q.fails++; q.next = Date.now() + Math.min(15 * MIN, MIN * 2 ** q.fails); })
+      .finally(() => { nightBusy = false; render(); });
+  }
+  return q.data;
+}
+// S-Bahn zu einer 241: {dep, arr}, null = kein Anschluss, undefined = noch nicht bekannt
+function pairTo(b) {                          // Hinfahrt: erste S-Bahn nach der 241
+  const ride = S.ride[START.id].min * MIN, need = S.change * MIN, L = nightLegs(HAAR, DIRS[S.dir].ziel, 'SBAHN', b.p + ride);
+  if (!L) return undefined;
+  const X = L.flatMap(x => {
+    const t = (train.data || []).find(t => t.line === x.line && t.p === x.p && EAST.test(t.to) === (S.dir === 'v')), d = t ? t.d : x.p;
+    return x.off || t && (t.off || t.sev || tooShort(t.end || t.to)) || d < b.d + ride + need || d - b.d - ride > 2 * HOUR ? [] : [{dep: b.d, arr: d + x.min * MIN}];
+  }).sort((x, y) => x.arr - y.arr);
+  return X[0] ?? null;
+}
+function pairFrom(b) {                        // Rückfahrt: späteste S-Bahn vor der 241
+  const z = DIRS[S.dir], need = S.change * MIN;
+  let L = [], at = b.p - (z.her + 75) * MIN;
+  for (let i = 0; ; i++) {                    // bis ein Zug zu spät käme, erst dann ist der späteste bekannt
+    const M = nightLegs(z.ziel, HAAR, 'SBAHN', at);
+    if (!M) return undefined;
+    L = [...L, ...M];
+    if (L.some(x => x.p + x.min * MIN + need > b.p)) break;
+    if (!M.length || i === 3) return undefined;
+    at = Math.max(...M.map(x => x.p)) + MIN;
+  }
+  const X = L.flatMap(x => {
+    const o = (from[S.dir].data || []).find(o => o.line === x.line && o.p === x.p && EAST.test(o.to) === (S.dir !== 'v')), t = o?.trip != null && trainsBack().find(t => t.trip === o.trip);
+    const d = o ? o.d : x.p, a = d + x.min * MIN;
+    return x.off || o && (o.off || o.sev || o.end && tooShort(o.end)) || t && t.off || a + need > b.d || b.d - a > HOUR ? [] : [{dep: d, arr: b.end.d}];
+  }).sort((x, y) => y.dep - x.dep);
+  return X[0] ?? null;
+}
+// null = nichts Sicheres bekannt; last fehlt, wenn sie schon weg ist
+function lastConn() {
+  const o = S.back ? HAAR : START.id, ride = S.ride[o]?.min, now = Date.now();
+  if (!abend() || !bus.data || !bus.sure || active().some(stale) || !ride) return null;
+  const own = S.back ? busesBack() : [];
+  const B = bus.data.filter(x => toHaar(x) !== S.back && !x.sev).sort((x, y) => x.p - y.p)
+    .map(x => S.back ? own.find(b => b.end === x) ?? {...x, p: x.p - ride * MIN, d: x.d - ride * MIN, end: x} : x);
+  if (!B.length) return null;
+  const i = B[0].p - now > PAUSE ? -1 : B.findIndex((x, n) => B[n + 1]?.p - x.p > PAUSE), first = B[i + 1];
+  if (i < 0 && B[0].p - now <= PAUSE || !(hour(first.p) >= 3 && hour(first.p) < 12)) return null;
+  // Gegenprobe: Die Routenauskunft darf in der Pause keine 241 kennen
+  const probe = nightLegs(o, S.back ? START.id : HAAR, 'REGIONAL_BUS', i < 0 ? first.p - PAUSE : B[i].p + MIN);
+  if (!probe || probe.some(x => x.line === '241' && x.p < first.p)) return null;
+  const pair = b => b.off ? null : S.back ? pairFrom(b) : pairTo(b);
+  let last = null, morgen = null;
+  for (let n = i; n >= Math.max(0, i - 2) && !last; n--) { last = pair(B[n]); if (last === undefined) return null; }
+  if (i >= 0 && !last) return null;
+  if (last && minute(last.dep) >= minute(now)) return {last};
+  for (let n = i + 1; n < Math.min(B.length, i + 4) && !morgen; n++) { morgen = pair(B[n]); if (morgen === undefined) return null; }
+  return morgen ? {morgen} : null;
+}
+function renderLast(first) {
+  let x = lastConn(); if (x?.last && !first) x = null;   // gerade keine Verbindung: der Hinweis würde widersprechen
+  const l = x?.last, now = l && first && minute(first.A.d) === minute(l.dep), hot = l && (now || left(l.dep) <= 60);
+  const heute = l && (hour(l.dep) < 4 ? 'heute Nacht' : 'heute');
+  const text = !x ? '' : !l ? `Heute Nacht keine 241 mit Anschluss mehr. Erste wieder um ${hm(x.morgen.dep)}.` :
+    now ? `Das ist die letzte Verbindung ${heute}.` : `Letzte Verbindung ${heute} ${hm(l.dep)}${hot ? ` (${inMin(l.dep)})` : ''}, an ${hm(l.arr)}`;
+  if ($('last').textContent !== text) $('last').textContent = text;
+  $('last').hidden = !text; $('last').classList.toggle('hot', !!hot);
+}
 
 // ---------- Amtliche Warnungen ----------
 // Wetterwarnungen des DWD je Gemeinde, über Bright Sky. Für München gilt die Warnzelle der Innenstadt (Ludwigsvorstadt), bei Fahrten von oder nach Pasing auch die von Pasing.
@@ -619,7 +722,7 @@ function render() {
   $('walkO').textContent = w == null ? 'offen' : w + ' Min'; $('chgO').textContent = S.change + ' Min';
   $('setNow').textContent = `Fußweg ${$('walkO').textContent}, Umstieg ${S.change} Min`;
   $('walk').children[1].disabled = w == null || w <= 0;
-  shown = []; verlust = 0;
+  shown = []; verlust = busVerlust = 0;
 
   // Störungen je Quelle getrennt
   const L = [], mvg = active().filter(stale), at = mvg.filter(q => q.data).map(q => q.at);
@@ -637,13 +740,14 @@ function render() {
     const B = reachable(toHaar), ride = S.ride[START.id]?.min;
     if (!bus.data || !train.data) headline(bus.fails || train.fails ? 'Keine Daten' : 'Lädt …', '');
     else if (!B.some(b => !b.off) && open([bus])) headline('Lädt …', 'Fahrten werden noch einmal geprüft.');
-    else if (!B.some(b => !b.off)) headline('Keine 241 gefunden', B.length ? 'Alle gemeldeten Fahrten fallen aus.' : 'Zurzeit sind keine Fahrten zu Haar (S) gemeldet.');
+    else if (!B.some(b => !b.off)) { if (B.length && left(B[0].p) <= 90) busVerlust = Infinity; headline('Keine 241 gefunden', B.length ? 'Alle gemeldeten Fahrten fallen aus.' : 'Zurzeit sind keine Fahrten zu Haar (S) gemeldet.'); }
     else if (!ride) {
       const b = B.find(x => !x.off);
       headline(lead(b.d), `241 um ${hm(b.d)} ab ${START.name}. ${lookup.ride.fails ? 'Der Umstieg lässt sich gerade nicht berechnen, die Fahrzeit fehlt.' : 'Umstieg wird berechnet …'}`, goText(b.d));
     } else {
       const C = B.map(b => ({b, c: b.off ? null : connect(b, ride)}));
       first = C.find(x => x.c)?.c; verlust = first?.lost ?? 0;
+      const lossHin = () => { busVerlust = busLoss(B.filter(b => !first || b.p <= first.b.p), b => connect(b, ride), c => c.s.d, first?.s.d); };
       if (far(first) && open([bus, train])) first = null;
       if (first) {
         const off = B.filter(b => b.off && b.p < first.b.p);
@@ -652,9 +756,16 @@ function render() {
         $('track').innerHTML = trackHtml(first);
         const rest = C.filter(x => x.c !== first && (x.c || x.b.off)).slice(0, 4);
         shown = [first.s, ...rest.filter(x => x.c).map(x => x.c.s)];
+        lossHin();
         rows = rest.map(x => connRow(x.b, x.c)).join('');
       } else if (open([bus, train])) headline('Lädt …', 'Verbindungen werden noch einmal geprüft.');
-      else { verlust = Infinity; headline('Kein Anschluss gefunden', `241 um ${hm(B.find(b => !b.off).d)} ab ${START.name}, in den zwei Stunden danach ist keine S-Bahn Richtung ${ort} gemeldet.`); }
+      else {
+        const b = B.find(b => !b.off);
+        // Nachts oder frühmorgens reichen die Zugdaten noch nicht bis zur nächsten 241, das ist keine Störung
+        if (left(b.d) > 90) headline(`Nächste 241 um ${hm(b.d)}`, `Ab ${START.name}. Für die S-Bahn danach gibt es noch keine Daten.`);
+        else { verlust = Infinity; headline('Kein Anschluss gefunden', `241 um ${hm(b.d)} ab ${START.name}, in den zwei Stunden danach ist keine S-Bahn Richtung ${ort} gemeldet.`); }
+        lossHin();
+      }
     }
   }
   $('track').hidden = !first;
@@ -664,6 +775,7 @@ function render() {
   $('wxAt').textContent = wx.at ? `Wetter von ${hm(wx.at)} Uhr` : '';
   renderNotices();
   renderAlt(first);
+  renderLast(first);
   renderWarnings();
   renderWeather();
   askRoutes();
