@@ -23,7 +23,7 @@ for (const [jahr, arten] of Object.entries(PLAN)) for (const [art, tage] of Obje
 const heute = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit'});
 const mittag = tag => new Date(tag + 'T12:00:00Z');
 const plus = (tag, n) => new Date(+mittag(tag) + n * 864e5).toISOString().slice(0, 10);
-const kurz = new Intl.DateTimeFormat('de-DE', {timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long'});
+const kurz = new Intl.DateTimeFormat('de-DE', {timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short'});
 const $ = id => document.getElementById(id);
 // Eigene Symbole: jede Art hat eine andere Form, die Farbe kommt nur dazu. Die Farben stehen in style.css.
 const TONNE = f => `<path d="M7 11h18l-1.500 17h-15z" style="fill:var(--${f})"/><path d="M5 7.500h22V11H5zM13 7.500V5h6v2.500" style="fill:var(--${f})"/>`;
