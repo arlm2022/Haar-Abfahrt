@@ -253,6 +253,60 @@ $('inc').onclick = () => {
   $('dlg').showModal(); $('dlg').scrollTop = 0;
 };
 
+// ---------- Amtliche Warnungen ----------
+// Wetterwarnungen des DWD je Gemeinde, über Bright Sky. Für München gilt die Warnzelle der Innenstadt (Ludwigsvorstadt).
+// Hochwasser, Katastrophenschutz und Polizei (warnung.bund.de) lassen sich von fremden Seiten nicht abrufen, daher nur als Link.
+const AREAS = [['Haar', 809184123], ['München', 709162002], ['Vaterstetten', 809175132]].map(([name, cell]) => ({name, q: source(5 * MIN, 30 * MIN, async () => {
+  const d = await getJson(`https://api.brightsky.dev/alerts?warn_cell_id=${cell}`);
+  return list(d?.alerts).filter(a => a && typeof a.event_de === 'string' && (a.status ?? 'actual') === 'actual' && a.response_type !== 'allclear' && !/\bTEST/i.test(`${a.event_de} ${a.headline_de ?? ''}`)).map(a => ({
+    title: event(a.event_de) || 'Wetter', level: {minor: 1, moderate: 2, severe: 3, extreme: 4}[a.severity] ?? 2,
+    from: Date.parse(a.onset ?? a.effective) || 0, to: Date.parse(a.expires) || Infinity,
+    text: plain(a.description_de), tip: plain(a.instruction_de),
+  }));
+})}));
+// „ERGIEBIGER DAUERREGEN“ → „Ergiebiger Dauerregen“
+const event = t => plain(t).toLowerCase().replace(/(^|[\s/(-])(\p{L})(\p{L}*)/gu, (m, a, b, c) => /^(mit|und|vor|in|über|oder|bis|\p{L}+em)$/u.test(b + c) ? m : a + b.toUpperCase() + c);
+const LEVEL = [, ['Wetterwarnung', 'Wetterwarnung'], ['Warnung', 'Warnung vor markantem Wetter'], ['Unwetterwarnung', 'Unwetterwarnung'], ['Extremes Unwetter', 'Warnung vor extremem Unwetter']];
+function warnings() {
+  const now = Date.now(), G = new Map();
+  for (const {name, q} of AREAS) for (const a of q.data || []) {
+    if (a.to <= now) continue;
+    const k = JSON.stringify([a.title, a.level, a.from, a.to, a.text]);   // gleiche Warnung für mehrere Orte nur einmal
+    if (!G.has(k)) G.set(k, {...a, where: new Set()});
+    G.get(k).where.add(name);
+  }
+  return [...G.values()].map(a => ({...a, where: [...a.where].join(', ')})).sort((a, b) => b.level - a.level || a.from - b.from);
+}
+function warnTime(a) {
+  const day = t => F.day.format(t) === F.day.format(Date.now()) ? '' : F.wd.format(t) + ' ';
+  const end = !Number.isFinite(a.to) ? '' : hm(a.to) === '00:00' ? `bis ${day(a.to - 1)}24:00 Uhr` : `bis ${day(a.to)}${hm(a.to)} Uhr`;
+  return [a.from > Date.now() ? `ab ${day(a.from)}${hm(a.from)} Uhr` : '', end].filter(Boolean).join(' ');
+}
+let W = [], warnSaid = '';
+const TRI = '<svg viewBox="0 0 20 18" aria-hidden="true"><path d="M10 0 20 18H0z" fill="currentColor"/><path d="M10 6v6M10 14v2" stroke="var(--tri)" stroke-width="2"/></svg>';
+function warnLine(b, L) {
+  const x = L[0], html = x ? `<span>${TRI}<b>${LEVEL[x.level][0]}</b> ${esc(x.title)}</span><small>${esc([x.where, warnTime(x), L.length > 1 && `+${L.length - 1} weitere`].filter(Boolean).join(', '))}</small>` : '';
+  if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
+  b.hidden = !x; b.classList.toggle('sev', x?.level >= 3);
+}
+function renderWarnings() {
+  W = warnings();
+  warnLine($('warn'), W.filter(a => a.level > 1));     // Stufe 1 (z. B. Frost) steht nur beim Wetter
+  warnLine($('mild'), W.filter(a => a.level === 1));
+  const miss = AREAS.filter(a => stale(a.q)).map(a => a.name);
+  $('warnMiss').hidden = !miss.length;
+  $('warnMiss').textContent = `Amtliche Wetterwarnungen gerade nicht abrufbar für ${miss.join(', ')}.`;
+  const say = W.filter(a => a.level >= 3).map(a => `${LEVEL[a.level][0]} ${a.title}, ${a.where}, ${warnTime(a)}`).join('. ');
+  if (say !== warnSaid) { warnSaid = say; $('warnS').textContent = say; }
+}
+$('warn').onclick = $('mild').onclick = () => {
+  const at = AREAS.map(a => a.q.at).filter(Boolean);
+  $('dlgT').textContent = 'Amtliche Warnungen'; $('dlgS').textContent = `Deutscher Wetterdienst, Stand ${hm(Math.min(...at))} Uhr`;
+  $('dlgB').innerHTML = W.map(a => `<article><h3>${esc(a.title)}</h3><p>${LEVEL[a.level][1]}, Stufe ${a.level} von 4<br>${esc(a.where)}${warnTime(a) ? ', ' + warnTime(a) : ''}</p><div class="txt">${esc(a.text)}</div>${a.tip ? `<div class="txt">${esc(a.tip)}</div>` : ''}</article>`).join('') +
+    '<article><p>München gilt hier für die Innenstadt. Hochwasser, Katastrophenschutz und Polizei sind nicht enthalten.</p><p><a href="https://www.dwd.de/DE/wetter/warnungen_gemeinden/warnWetter_node.html" target="_blank" rel="noopener noreferrer">Warnungen beim DWD</a></p><p><a href="https://warnung.bund.de/meldungen" target="_blank" rel="noopener noreferrer">Alle Warnungen bei warnung.bund.de</a></p></article>';
+  $('dlg').showModal(); $('dlg').scrollTop = 0;
+};
+
 // ---------- Anzeige ----------
 // Die Liniennummer bekommt einen Rahmen, damit man sie nicht mit Minuten und Uhrzeiten verwechselt.
 const nr = t => esc(t).replace(/\b(241|S4|S6)\b/g, '<span class="nr">$1</span>');
@@ -305,6 +359,7 @@ function render() {
   const ok = [bus.at, train.at].filter(Boolean);
   $('upd').textContent = ok.length ? `Fahrplan von ${hm(Math.min(...ok))} Uhr${wx.at ? `, Wetter von ${hm(wx.at)} Uhr` : ''}${stale(news) ? '. MVG-Meldungen nicht abrufbar' : ''}` : '';
   renderNotices();
+  renderWarnings();
   renderWeather();
   askRoutes();
 }
@@ -451,7 +506,7 @@ $('dir').onclick = e => { const b = e.target.closest('button'); if (b) { S.dir =
 function poll(force) {
   if (document.hidden) return;                // im Hintergrund wird nichts geladen
   wxNext();
-  return Promise.all([bus.run(force), train.run(force), wx.run(force), news.run(force)]);
+  return Promise.all([bus.run(force), train.run(force), wx.run(force), news.run(force), ...AREAS.map(a => a.q.run(force))]);
 }
 let lastRef = 0;
 $('ref').onclick = async () => {
@@ -462,7 +517,7 @@ $('ref').onclick = async () => {
   $('ref').disabled = false; $('ref').textContent = 'Aktualisieren';
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); poll(); } });
-addEventListener('online', () => { for (const q of [bus, train, wx, news]) if (q.fails) q.next = 0; poll(); });
+addEventListener('online', () => { for (const q of [bus, train, wx, news, ...AREAS.map(a => a.q)]) if (q.fails) q.next = 0; poll(); });
 let last = -1;
 setInterval(() => {
   if (document.hidden) return;

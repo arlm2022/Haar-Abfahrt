@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src https://www.mvg.de https://api.open-meteo.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src https://www.mvg.de https://api.open-meteo.com https://api.brightsky.dev; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Bus 241 und S4/S6 ab Haar mit Umstieg und Wetter. Privates Projekt.">
 <title>Haar Abfahrt</title>
@@ -20,7 +20,7 @@
 <div class="stand"><p id="upd"></p><button id="ref">Aktualisieren</button></div>
 <button class="wx" id="wx" aria-haspopup="dialog" hidden><span id="wxi"></span><span><b id="wxt"></b><span id="wxn"></span></span></button>
 </div>
-<div class="go"><h1 id="goh">Lädt …</h1><p id="gop"></p><button class="inc" id="inc" aria-haspopup="dialog" hidden></button><p class="sr" id="incS" role="status"></p><p class="hint" id="hint" hidden></p></div>
+<div class="go"><h1 id="goh">Lädt …</h1><p id="gop"></p><button class="inc warn" id="warn" aria-haspopup="dialog" hidden></button><p class="sr" id="warnS" role="status"></p><button class="inc" id="inc" aria-haspopup="dialog" hidden></button><p class="sr" id="incS" role="status"></p><p class="hint" id="hint" hidden></p></div>
 </div></header>
 
 <main>
@@ -43,6 +43,8 @@
 
 <section><div class="w">
 <div class="head"><h2 id="wxH">Wetter</h2></div>
+<button class="inc warn mild" id="mild" aria-haspopup="dialog" hidden></button>
+<p class="msg" id="warnMiss" hidden></p>
 <p class="msg" id="wxMsg">Wetter wird geladen …</p>
 <div id="wxBox" hidden>
 <div class="strip" id="hours" role="group" aria-label="Nächste 12 Stunden"></div>
@@ -54,8 +56,8 @@
 <dialog id="dlg" aria-labelledby="dlgT"><div class="dlg"><div class="head"><div><h2 id="dlgT"></h2><p id="dlgS"></p></div><button id="dlgX">Schließen</button></div><div id="dlgB"></div></div></dialog>
 
 <footer><div class="w">
-<p>Fahrplandaten: MVG. Wetter: <a href="https://open-meteo.com/">Open-Meteo</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>.<br>Privates Projekt, kein Angebot der MVG oder des MVV. Alle Angaben ohne Gewähr.</p>
-<p><a href="https://verkehrslage.db.info/de/region/DB_SBahn_Muenchen" target="_blank" rel="noopener noreferrer">Störungen der S-Bahn München bei der DB</a></p>
+<p>Fahrplandaten: MVG. Wetter: <a href="https://open-meteo.com/">Open-Meteo</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>. Wetterwarnungen: <a href="https://www.dwd.de/">Deutscher Wetterdienst</a> über <a href="https://brightsky.dev/">Bright Sky</a>.<br>Privates Projekt, kein Angebot der MVG oder des MVV. Alle Angaben ohne Gewähr.</p>
+<p><a href="https://verkehrslage.db.info/de/region/DB_SBahn_Muenchen" target="_blank" rel="noopener noreferrer">Störungen der S-Bahn München bei der DB</a><br><a href="https://warnung.bund.de/meldungen" target="_blank" rel="noopener noreferrer">Hochwasser und weitere amtliche Warnungen beim Bund</a></p>
 </div></footer>
 <noscript>Diese Seite braucht JavaScript.</noscript>
 <script src="app.js"></script>
