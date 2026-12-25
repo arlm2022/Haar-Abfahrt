@@ -34,7 +34,8 @@ const DIRS = {
     halte: ['de:09184:2140', 'de:09184:2130', 'de:09162:920', 'de:09162:910', 'de:09162:900', 'de:09162:5', 'de:09162:4', 'de:09162:3', 'de:09162:2', 'de:09162:1']},
   p: {ort: 'Pasing', ziel: 'de:09162:10', name: 'Pasing', kurz: 'Pasing', min: 30, her: 33,
     halte: ['de:09184:2140', 'de:09184:2130', 'de:09162:920', 'de:09162:910', 'de:09162:900', 'de:09162:5', 'de:09162:4', 'de:09162:3', 'de:09162:2', 'de:09162:1', 'de:09162:6', 'de:09162:100', 'de:09162:7', 'de:09162:8', 'de:09162:31', 'de:09162:9', 'de:09162:10']},
-  v: {ort: 'Vaterstetten', ziel: 'de:09175:4000', name: 'Vaterstetten', kurz: 'Vaterstetten', min: 3, her: 3, halte: ['de:09184:2140', 'de:09175:4000']},
+  // Baldham: 4000 ist Vaterstetten, der Halt dazwischen
+  v: {ort: 'Baldham', ziel: 'de:09175:4010', name: 'Baldham', kurz: 'Baldham', min: 5, her: 4, halte: ['de:09184:2140', 'de:09175:4000', 'de:09175:4010']},
 };
 const START = {id: 'de:09184:2165', name: 'Freibadstraße'};
 const KNAPP = 5;                             // unter 5 Min: „Knapper Umstieg“
@@ -128,7 +129,7 @@ const bus = source(45e3, 10 * MIN, async () =>
 const train = source(45e3, 10 * MIN, async () =>
   fill(train, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=${max(train)}&transportTypes=SBAHN`), x => x.line === 'S4' || x.line === 'S6')));
 
-// Nur für die Rückfahrt: 241 ab Haar (S) und S-Bahn ab Karlsplatz oder Vaterstetten
+// Nur für die Rückfahrt: 241 ab Haar (S) und S-Bahn ab Karlsplatz, Pasing oder Baldham
 const busHaar = source(45e3, 10 * MIN, async () => fill(busHaar, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=${max(busHaar)}&transportTypes=REGIONAL_BUS`), () => true)));
 const from = Object.fromEntries(Object.entries(DIRS).map(([k, z]) => [k, source(45e3, 10 * MIN, async () => fill(from[k], deps(await getJson(`${MVG}departures?globalId=${z.ziel}&limit=${max(from[k])}&transportTypes=SBAHN`), () => true)))]));
 // Eine Abfrage reicht werktags nur gut eine Stunde weit; für die Rückfahrt wird die Stunde danach seltener dazugeholt
@@ -157,7 +158,7 @@ const SHORT = /(Gronsdorf|Trudering|Berg am Laim|Leuchtenbergring|Ostbahnhof|Mü
 // Züge, die zwar den Karlsplatz erreichen, aber vor Pasing enden
 const SHORT_P = /(Karlsplatz|Stachus|Hauptbahnhof|Hbf|Hackerbrücke|Donnersbergerbrücke|Hirschgarten|Laim)/;
 // Endet der Zug mit diesem letzten Halt, bevor der gewählte Abschnitt geschafft ist?
-const tooShort = ort => S.dir === 'v' ? !S.back && /^Haar\b/.test(ort) : SHORT.test(ort) || S.dir === 'p' && SHORT_P.test(ort);
+const tooShort = ort => S.dir === 'v' ? (S.back ? /^Vaterstetten\b/ : /^(Haar|Vaterstetten)\b/).test(ort) : SHORT.test(ort) || S.dir === 'p' && SHORT_P.test(ort);
 const toHaar = b => /^Haar\b/.test(b.to);   // auch „Haar (S) ü. IKEA“
 
 // Routenauskunft: Fahrzeit des Busses (je Haltestelle, gespeichert) und Ankunft der S-Bahn (je Zug)
@@ -219,13 +220,13 @@ const lateTxt = t => t.late ? ` <span class="late">${abw(t, '')}</span>` : '';
 const lateMin = t => abw(t, '\u00a0Min');
 const badge = l => `<span class="ln l${esc(l)}">${esc(l)}</span>`;
 const gleis = t => t.g == null ? '' : t.gNew ? `<span class="late">Gleis ${esc(t.g)} (geändert)</span>` : `Gleis ${esc(t.g)}`;
-// Züge der gewählten Richtung; alle östlichen Ziele liegen in oder hinter Vaterstetten, in Haar endende Züge zählen nirgends.
+// Züge der gewählten Richtung; alle östlichen Ziele liegen hinter Haar, in Haar endende Züge zählen nirgends.
 const dirTrains = (L = train.data || []) => L.filter(t => EAST.test(t.to) === ((S.dir === 'v') !== S.back) && !/^Haar\b/.test(t.to));
 const trainsHere = () => dirTrains().filter(t => !/^Haar\b/.test(t.end || ''));
 
 function connect(b, ride) {
   const L = trainsHere().filter(t => !t.sev), a = b.d + ride * MIN, need = S.change * MIN;
-  const cut = t => S.dir !== 'v' ? tooShort(t.end || t.to) : /^Haar\b/.test(t.end || '');
+  const cut = t => tooShort(t.end || t.to);
   // Züge, die vor dem Ziel enden, nur wenn kein anderer gemeldet ist (z. B. Stammstrecke gesperrt)
   const ok = L.filter(t => !t.off && t.d >= a + need && t.d - a <= 2 * HOUR), s = ok.find(t => !cut(t)) ?? ok[0];
   if (!s) return null;
@@ -257,7 +258,7 @@ function busesBack() {
     return [{...x, p: x.p - ride * MIN, d: x.d - ride * MIN, end: x}];
   });
 }
-// Abfahrt eines Zuges am Karlsplatz oder in Vaterstetten; null, wenn er dort nicht (mehr) abfährt
+// Abfahrt eines Zuges am Karlsplatz, in Pasing oder in Baldham; null, wenn er dort nicht (mehr) abfährt
 function origin(t) {
   const L = from[S.dir].data || [], her = DIRS[S.dir].her * MIN, plan = herRide.get(rideKey(S.dir, t));
   const o = L.find(o => o.line === t.line && o.trip != null && o.trip === t.trip && t.p > o.p && t.p - o.p <= HOUR);
@@ -315,7 +316,7 @@ function renderBack() {
 const arrival = c => {
   if (c.end) return c.end;
   const s = c.s;
-  if (S.dir !== 'v' && tooShort(s.end || s.to)) return null;
+  if (tooShort(s.end || s.to)) return null;
   const m = zielRide.get(rideKey(S.dir, s));
   return {t: s.d + (m ?? DIRS[S.dir].min) * MIN, ca: m == null ? 'ca. ' : '', name: DIRS[S.dir].name, kurz: DIRS[S.dir].kurz};
 };
@@ -524,7 +525,8 @@ $('altB').onclick = () => { altHand = altKey(); render(); $('alt').focus({preven
 // ---------- Amtliche Warnungen ----------
 // Wetterwarnungen des DWD je Gemeinde, über Bright Sky. Für München gilt die Warnzelle der Innenstadt (Ludwigsvorstadt), bei Fahrten von oder nach Pasing auch die von Pasing.
 // Hochwasser, Katastrophenschutz und Polizei (warnung.bund.de) lassen sich von fremden Seiten nicht abrufen, daher nur als Link.
-const AREAS = [['Haar', 809184123], ['München', 709162002], ['Vaterstetten', 809175132], ['Pasing', 709162021, 'p']].map(([name, cell, only]) => ({name, only, q: source(5 * MIN, 30 * MIN, async () => {
+// Baldham gehört zur Gemeinde Vaterstetten, die Warnzelle ist die der Gemeinde.
+const AREAS = [['Haar', 809184123], ['München', 709162002], ['Baldham', 809175132], ['Pasing', 709162021, 'p']].map(([name, cell, only]) => ({name, only, q: source(5 * MIN, 30 * MIN, async () => {
   const d = await getJson(`https://api.brightsky.dev/alerts?warn_cell_id=${cell}`);
   return list(d?.alerts).filter(a => a && typeof a.event_de === 'string' && (a.status ?? 'actual') === 'actual' && a.response_type !== 'allclear' && !/\bTEST/i.test(`${a.event_de} ${a.headline_de ?? ''}`)).map(a => ({
     title: event(a.event_de) || 'Wetter', level: {minor: 1, moderate: 2, severe: 3, extreme: 4}[a.severity] ?? 2,
@@ -554,7 +556,7 @@ function warnTime(a) {
 let W = [], warnSaid = '';
 const TRI = '<svg viewBox="0 0 20 18" aria-hidden="true"><path d="M10 0 20 18H0z" fill="currentColor"/><path d="M10 6v6M10 14v2" stroke="var(--tri)" stroke-width="2"/></svg>';
 function warnLine(b, L) {
-  const x = L[0], html = x ? `<span>${TRI}<b>${LEVEL[x.level][0]}</b> ${esc(x.title)}</span><small>${esc([x.where === 'Haar, München, Vaterstetten' ? '' : x.where, warnTime(x), L.length > 1 && `+${L.length - 1} weitere`].filter(Boolean).join(', '))}</small>` : '';
+  const x = L[0], html = x ? `<span>${TRI}<b>${LEVEL[x.level][0]}</b> ${esc(x.title)}</span><small>${esc([x.where === 'Haar, München, Baldham' ? '' : x.where, warnTime(x), L.length > 1 && `+${L.length - 1} weitere`].filter(Boolean).join(', '))}</small>` : '';
   if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
   b.hidden = !x; b.classList.toggle('sev', x?.level >= 3);
 }
@@ -582,7 +584,7 @@ $('warn').onclick = $('mild').onclick = () => {
   const at = areas().map(a => a.q.at).filter(Boolean);
   $('dlgT').textContent = 'Amtliche Warnungen'; $('dlgS').textContent = `Deutscher Wetterdienst, Stand ${hm(Math.min(...at))} Uhr`;
   $('dlgB').innerHTML = W.map(a => `<article><h3>${esc(a.title)}</h3><p>${LEVEL[a.level][1]}, Stufe ${a.level} von 4<br>${esc(a.where)}${warnTime(a) ? ', ' + warnTime(a) : ''}</p><div class="txt">${esc(a.text)}</div>${a.tip ? `<div class="txt">${esc(a.tip)}</div>` : ''}</article>`).join('') +
-    `<article><p>München gilt hier für die Innenstadt${S.dir === 'p' ? ', Pasing wird zusätzlich geprüft' : ''}. Hochwasser, Katastrophenschutz und Polizei sind nicht enthalten.</p><p><a href="https://www.dwd.de/DE/wetter/warnungen_gemeinden/warnWetter_node.html" target="_blank" rel="noopener noreferrer">Warnungen beim DWD</a></p><p><a href="https://warnung.bund.de/meldungen" target="_blank" rel="noopener noreferrer">Alle Warnungen bei warnung.bund.de</a></p></article>`;
+    `<article><p>München gilt hier für die Innenstadt${S.dir === 'p' ? ', Pasing wird zusätzlich geprüft' : ''}. Für Baldham gilt die Warnung der Gemeinde Vaterstetten. Hochwasser, Katastrophenschutz und Polizei sind nicht enthalten.</p><p><a href="https://www.dwd.de/DE/wetter/warnungen_gemeinden/warnWetter_node.html" target="_blank" rel="noopener noreferrer">Warnungen beim DWD</a></p><p><a href="https://warnung.bund.de/meldungen" target="_blank" rel="noopener noreferrer">Alle Warnungen bei warnung.bund.de</a></p></article>`;
   $('dlg').showModal(); $('dlg').scrollTop = 0;
 };
 
