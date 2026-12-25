@@ -721,7 +721,6 @@ function render() {
     b.setAttribute('aria-label', where(b.dataset.v));
   }
   for (const b of $('way').children) b.setAttribute('aria-pressed', (b.dataset.b === '1') === S.back);
-  $('setup').hidden = S.back || w != null;
   $('walkO').textContent = w == null ? 'offen' : w + ' Min'; $('chgO').textContent = S.change + ' Min';
   $('setNow').textContent = `Fußweg ${$('walkO').textContent}, Umstieg ${S.change} Min`;
   $('walk').children[1].disabled = w == null || w <= 0;
@@ -783,9 +782,11 @@ function render() {
   renderLast(first);
   renderWarnings();
   renderWeather();
+  renderMuell();
   askRoutes();
   document.body.classList.toggle('back', S.back);
   document.body.classList.toggle('lade', !first && ($('goh').textContent === 'Lädt …' || $('gop').textContent.endsWith('berechnet …')));   // hält den Platz frei
+  if (!da && fahrtenDa()) setTimeout(poll);     // jetzt Wetter und Müllabfuhr
   document.documentElement.style.overflowAnchor = openRow || warnMoved ? 'none' : '';
   const n = rowTop(); if (n !== y && y >= 0 && y < innerHeight && n != null) scrollBy(0, n - y);
 }
@@ -929,12 +930,60 @@ $('days').onclick = e => {
 $('dlgX').onclick = () => $('dlg').close();
 $('dlg').onclick = e => { if (e.target === $('dlg')) $('dlg').close(); };
 
+// ---------- Müllabfuhr ----------
+// Termine aus muell.json. Wie beim Wetter steht sofort der gespeicherte Stand da, die Datei wird erst nach den Fahrten geladen.
+const MU_KEY = 'haar-abfahrt-muell';
+const TAG = /^\d{4}-\d\d-\d\d$/;
+function plan(d) {                             // Datum → was abgeholt wird
+  const am = {};
+  if (!TAG.test(d.von) || !TAG.test(d.bis)) throw new Error('unerwartete Antwort');
+  for (const [art, tage] of Object.entries(d.termine)) for (const t of tage.split(' ')) { if (!TAG.test(t)) throw new Error('unerwartete Antwort'); (am[t] ||= []).push(art); }
+  if (!Object.keys(am).length) throw new Error('unerwartete Antwort');
+  return {von: d.von, bis: d.bis, am};
+}
+const mu = source(12 * HOUR, 60 * MIN, async () => {
+  const r = await fetch('muell.json', {signal: AbortSignal.timeout(30000), credentials: 'omit', cache: 'no-cache'});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const d = await r.json(), p = plan(d);
+  try { localStorage.setItem(MU_KEY, JSON.stringify({at: Date.now(), d})); } catch { /* egal */ }
+  return p;
+});
+try {
+  const o = JSON.parse(localStorage.getItem(MU_KEY));
+  if (o.at > 0 && o.at <= Date.now()) { mu.data = plan(o.d); mu.at = o.at; mu.next = o.at + 12 * HOUR; }
+} catch { /* nichts gespeichert oder kaputt: neu laden */ }
+// Eigene Symbole: jede Art hat eine andere Form, die Farbe kommt nur dazu. Die Farben stehen in style.css.
+const TONNE = f => `<path d="M7 11h18l-1.500 17h-15z" style="fill:var(--${f})"/><path d="M5 7.500h22V11H5zM13 7.500V5h6v2.500" style="fill:var(--${f})"/>`;
+const BILD = {
+  'Restmülltonne': TONNE('m-rest') + '<path d="M12.500 15l.5 9M16 15v9M19.500 15l-.5 9"/>',
+  'Biotonne': TONNE('m-bio') + '<path d="M12.500 23c-1-5 2-7.500 7.500-7.500 0 5.500-2.500 8.500-7.500 7.500zM11.500 25l4-5" style="fill:var(--m-hell)"/>',
+  'Papiertonne': TONNE('m-papier') + '<path d="M12.500 14.500h7v9.500h-7zM14.500 17.500h3M14.500 20.500h3" style="fill:var(--m-hell)"/>',
+  'Gelber Sack': '<path d="M13 9C6 14 4 21 6.500 28h19C28 21 26 14 19 9z" style="fill:var(--m-gelb)"/><path d="M12 4l2 5h4l2-5-4 1.500zM12.500 9.500h7" style="fill:var(--m-gelb)"/>',
+  'Gartenabfall, Beginn 7 Uhr': '<path d="M7 25C4 12 12 5 27 5c0 15-7 23-20 20z" style="fill:var(--m-garten)"/><path d="M4 29L19 13M12 21v-6M12 21h6"/>',
+};
+const bild = a => !Object.hasOwn(BILD, a) ? '' : `<svg viewBox="0 0 32 32" fill="none" aria-hidden="true">${BILD[a]}</svg>`;
+const iso = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit'});
+const kurz = new Intl.DateTimeFormat('de-DE', {timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short'});
+const mittag = tag => new Date(tag + 'T12:00:00Z');
+let muGezeigt = '';
+function renderMuell() {
+  const h = iso.format(Date.now()), d = mu.data, key = [h, mu.at, !d && mu.fails > 0].join();
+  if (key === muGezeigt) return;
+  muGezeigt = key;
+  const T = ['Heute', 'Morgen', 'Übermorgen'].map((name, n) => ({name, tag: new Date(+mittag(h) + n * 864e5).toISOString().slice(0, 10)}));
+  const L = d ? T.filter(t => d.am[t.tag]) : [], fehlt = d && T.some(t => t.tag < d.von || t.tag > d.bis);
+  $('abf').innerHTML = L.map(t => `<li><span><b>${t.name}</b> <small>${kurz.format(mittag(t.tag))}</small></span><span>${d.am[t.tag].map(a => `<span class="art">${bild(a)}<span>${esc(a)}</span></span>`).join('')}</span></li>`).join('');
+  $('abf').hidden = !L.length;
+  $('abfN').textContent = fehlt ? `Termine fehlen: Die Daten auf dieser Seite reichen bis ${d.bis.split('-').reverse().join('.')}. Neuere stehen im Müllfahrplan der Stadt Haar.` : !d && mu.fails ? 'Termine gerade nicht abrufbar.' : '';
+  $('abfN').hidden = !$('abfN').textContent;
+  $('sAbf').hidden = !L.length && $('abfN').hidden;   // an drei Tagen keine Abholung: nichts zeigen
+}
+
 // ---------- Bedienung und Takt ----------
 $('walk').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   S.walk[START.id] = Math.min(60, Math.max(0, (walk() ?? 0) + +b.dataset.d)); save(); render();
 };
-$('setup').querySelector('a').onclick = e => { e.preventDefault(); $('setD').open = true; $('sSet').scrollIntoView(); $('walk').lastElementChild.focus({preventScroll: true}); };
 $('chg').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   S.change = Math.min(15, Math.max(1, S.change + +b.dataset.d)); save(); render();
@@ -947,10 +996,13 @@ $('conn').onclick = $('altR').onclick = e => { const b = e.target.closest('butto
 $('dir').onclick = e => { const b = e.target.closest('button'); if (b) { S.dir = b.dataset.v; save(); render(); poll(); } };
 $('way').onclick = e => { const b = e.target.closest('button'); if (b) { S.back = b.dataset.b === '1'; save(); render(); poll(); } };
 
+// Die Fahrten haben Vorrang: Wetter und Müllabfuhr werden erst geladen, wenn die Verbindung dasteht, spätestens nach 3 Sekunden.
+let ab = performance.now(), da = false;
+const fahrtenDa = () => da ||= performance.now() - ab > 3000 || !document.body.classList.contains('lade') && active().every(q => q.fails || q.data && !q.old);
 function poll(force) {
   if (document.hidden) return;                // im Hintergrund wird nichts geladen
   wxNext();
-  return Promise.all([...active().map(q => q.run(force)), S.back && later.run(force), wx.run(force), news.run(force), force && altOn && askAlt(true), ...areas().map(a => a.q.run(force))]);
+  return Promise.all([...active().map(q => q.run(force)), S.back && later.run(force), (force || fahrtenDa()) && wx.run(force), (force || fahrtenDa()) && mu.run(), news.run(force), force && altOn && askAlt(true), ...areas().map(a => a.q.run(force))]);
 }
 let lastRef = 0;
 $('ref').onclick = async () => {
@@ -969,6 +1021,7 @@ function wake() {
     if (q.data && now - q.at > MIN) q.old = true;
     if (now - (q.tried || 0) > MIN) q.next = 0;
   }
+  ab = performance.now(); da = false;
   if (wx.fails && now - wx.tried > MIN) wx.next = 0;   // sonst bleibt es beim 15-Minuten-Takt
   poll(); render();
 }
