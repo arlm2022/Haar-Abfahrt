@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src https://www.mvg.de https://api.open-meteo.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Bus 241 und S4/S6 ab Haar mit Umstieg und Wetter. Privates Projekt.">
+<title>Haar Abfahrt</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231246d6'/%3E%3Cpath d='M10 7v18M22 7v18M10 16h12' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="lost" id="lost" role="status" hidden><div class="w" id="lostT"></div></div>
+
+<header class="top"><div class="w">
+<div class="now">
+<div><div class="clock" id="clock">--:--</div><p id="date"></p></div>
+<div class="stand"><p id="upd"></p><button id="ref">Aktualisieren</button></div>
+<button class="wx" id="wx" aria-haspopup="dialog" hidden><span id="wxi"></span><span><b id="wxt"></b><span id="wxn"></span></span></button>
+</div>
+<div class="go"><h1 id="goh">Lädt …</h1><p id="gop"></p><button class="inc" id="inc" aria-haspopup="dialog" hidden></button><p class="sr" id="incS" role="status"></p><p class="hint" id="hint" hidden></p></div>
+</div></header>
+
+<main>
+<section><div class="w first">
+<div class="seg" id="dir" role="group" aria-label="Richtung">
+<button data-v="m" aria-pressed="true">Richtung München</button><button data-v="v" aria-pressed="false">Richtung Vaterstetten</button>
+</div>
+<div class="ctl" id="ctl">
+<label for="stop">Ab Haltestelle <select id="stop"></select></label>
+<div class="step" id="walk"><span>Fußweg</span><button data-d="-1" aria-label="Fußweg eine Minute kürzer">−</button><output id="walkO"></output><button data-d="1" aria-label="Fußweg eine Minute länger">+</button></div>
+<div class="step" id="chg"><span>Umstieg mind.</span><button data-d="-1" aria-label="Mindestumstieg eine Minute kürzer">−</button><output id="chgO"></output><button data-d="1" aria-label="Mindestumstieg eine Minute länger">+</button></div>
+</div>
+<ol class="track" id="track" hidden></ol>
+</div></section>
+
+<div class="duo">
+<section id="sConn" hidden><div class="w">
+<div class="head"><h2>Weitere Verbindungen</h2></div>
+<div id="conn"></div>
+</div></section>
+
+<section><div class="w">
+<div class="head"><h2 id="wxH">Wetter</h2></div>
+<p class="msg" id="wxMsg">Wetter wird geladen …</p>
+<div id="wxBox" hidden>
+<div class="strip" id="hours" role="group" aria-label="Nächste 12 Stunden"></div>
+<div class="strip" id="days" role="group" aria-label="7 Tage"></div>
+</div>
+</div></section>
+</div>
+</main>
+<dialog id="dlg" aria-labelledby="dlgT"><div class="dlg"><div class="head"><div><h2 id="dlgT"></h2><p id="dlgS"></p></div><button id="dlgX">Schließen</button></div><div id="dlgB"></div></div></dialog>
+
+<footer><div class="w">
+<p>Fahrplandaten: MVG. Wetter: <a href="https://open-meteo.com/">Open-Meteo</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>.<br>Privates Projekt, kein Angebot der MVG oder des MVV. Alle Angaben ohne Gewähr.</p>
+<p><a href="https://verkehrslage.db.info/de/region/DB_SBahn_Muenchen" target="_blank" rel="noopener noreferrer">Störungen der S-Bahn München bei der DB</a></p>
+</div></footer>
+<noscript>Diese Seite braucht JavaScript.</noscript>
+<script src="app.js"></script>
+</body>
+</html>
