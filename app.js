@@ -563,7 +563,7 @@ function outlook(H, code) {
   const end = e < H.length ? hour(H[e].t) : null, from = hour(H[a].t);
   const when = a === 0 ? (end == null ? 'in den nächsten 12 Stunden' : `bis ${end} Uhr`) : `ab ${from} Uhr`;
   const after = end == null || a > 0 ? '' : wet.indexOf(true, e) < 0 ? ', danach trocken' : `, wieder ab ${hour(H[wet.indexOf(true, e)].t)} Uhr`;
-  return {h: `${what} ${when}${after}`, tip: what === 'Schnee' ? `Schnee ${when}` : `Schirm mitnehmen, ${what} ${when}`};
+  return {h: `${what} ${when}${after}`};
 }
 
 // Zwei Stunden zu einem Feld zusammenfassen; Symbol und Risiko von der nasseren Stunde
@@ -595,7 +595,7 @@ function renderWeather() {
     $('wxn').innerHTML = kind(c.weather_code)[1] + (has(c.apparent_temperature) ? `, <i>gefühlt ${num(c.apparent_temperature)} °C</i>` : '');
   }
   const o = H.length ? outlook(H, c.weather_code) : {h: 'Wetter'};
-  $('wxH').textContent = o.h; $('hint').hidden = !o.tip; $('hint').textContent = o.tip || '';
+  $('wxH').textContent = o.h;
   $('hours').innerHTML = P.map((h, i) => `<button data-i="${i}" aria-haspopup="dialog" aria-label="${hour(h.t)} bis ${hour(h.end)} Uhr, ${kind(h.code)[1]}${has(h.temp) ? `, ${num(h.temp)} Grad` : ''}${has(h.risk) ? `, Regenrisiko ${num(h.risk)} Prozent` : ''}"><span>${hour(h.t)} Uhr</span>${icon(h.code, h.day)}<b>${val(h.temp, '°') ?? '–'}</b>${risk(h.risk)}</button>`).join('');
 
   const Y = d.daily, y = (k, i) => Y[k]?.[i], today = F.day.format(Date.now());
