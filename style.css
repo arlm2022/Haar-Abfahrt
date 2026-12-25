@@ -60,11 +60,11 @@ button{font:inherit;color:inherit;min-height:44px;border-radius:10px;cursor:poin
 .go{margin-top:14px;display:grid;gap:4px}
 .go h1{font-size:clamp(40px,13.4vw,60px);line-height:1.05;text-wrap:balance}
 .go p{font-size:17px;line-height:1.35;max-width:72ch}
-.nr{display:inline-block;border:2px solid currentColor;border-radius:.25em;padding:.06em .25em 0;line-height:1.15}
+.nr{display:inline-block;background:var(--c);color:var(--on);border:2px solid var(--on);border-radius:.25em;padding:.06em .25em 0;line-height:1.15}
 .go h1 .nr{border-width:4px;line-height:1;padding-top:.1em}
 
 .inc{display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline;width:100%;text-align:left;font-size:16px;line-height:1.35;padding:9px 12px;border:0;background:var(--note);color:var(--note-ink);overflow-wrap:anywhere;margin-top:10px}
-.inc b{color:var(--alarm)}.inc small{font-size:15px;color:var(--note-soft)}
+.inc b{color:var(--alarm)}.inc .nr{border-color:var(--c)}.inc small{font-size:15px;color:var(--note-soft)}
 .inc>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .inc.plan{display:block;background:none;color:var(--on);border-top:1px solid var(--line);border-radius:0;padding:12px 0 0;margin-top:16px;font-size:15px}.inc.plan b,.inc.plan small{color:inherit}
 .inc.plan>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.inc.plan small{display:none}
