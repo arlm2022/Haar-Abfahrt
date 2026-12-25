@@ -76,7 +76,7 @@ function source(every, max, load) {
       q.fails++;
     }
     q.busy = false;
-    q.next = Date.now() + (q.again && !q.fails ? 5000 : Math.min(max, every * 2 ** Math.min(q.fails, 8)));
+    q.next = Date.now() + (q.again && !q.fails ? 5000 : q.fails ? Math.min(max, Math.min(every, 45e3) * 2 ** Math.min(q.fails, 8)) : every);
     q.again = false;
     render();
   };
@@ -104,8 +104,12 @@ const deps = (d, keep) => list(d).map(toDep).filter(x => Number.isFinite(x.p) &&
 const same = x => [x.line, x.p, x.trip ?? x.to].join('|');
 function fill(q, L) {
   const now = Date.now(), K = new Set(L.map(same)), end = L.length ? L.at(-1).p : 0;
-  q.again = now - q.at > 4 * MIN; q.sure = !q.again;
-  const old = q.again ? [] : (q.data || []).filter(x => !K.has(same(x)) && x.d > now && x.p < end && (x.miss || 0) < 3);
+  // Auffällige Lücke von über 65 Minuten in den nächsten drei Stunden: bis zu dreimal nachfragen (nachts kann sie stimmen)
+  const fresh = now - q.at > 4 * MIN, T = [now, ...L.map(x => x.d)];
+  const hole = !L.length || L.some((x, i) => T[i] < now + 3 * HOUR && x.d - T[i] > 65 * MIN);
+  q.holes = hole ? (fresh ? 0 : q.holes || 0) + 1 : 0;
+  q.again = fresh || hole && q.holes <= 3; q.sure = !q.again;
+  const old = fresh ? [] : (q.data || []).filter(x => !K.has(same(x)) && x.d > now && x.p < end && (x.miss || 0) < 3);
   return [...L, ...old.map(x => ({...x, miss: (x.miss || 0) + 1}))].sort((a, b) => a.d - b.d);
 }
 
@@ -215,7 +219,7 @@ function connect(b, ride) {
   const L = trainsHere().filter(t => !t.sev), a = b.d + ride * MIN, need = S.change * MIN;
   const cut = t => S.dir !== 'v' && tooShort(t.end || t.to);
   // Züge, die vor dem Ziel enden, nur wenn kein anderer gemeldet ist (z. B. Stammstrecke gesperrt)
-  const ok = L.filter(t => !t.off && t.d >= a + need), s = ok.find(t => !cut(t)) ?? ok[0];
+  const ok = L.filter(t => !t.off && t.d >= a + need && t.d - a <= 2 * HOUR), s = ok.find(t => !cut(t)) ?? ok[0];
   if (!s) return null;
   // Zug, der laut Fahrplan erreicht würde
   const plan = [...L].sort((x, y) => x.p - y.p).find(t => t.p >= b.p + ride * MIN + need);
@@ -484,7 +488,7 @@ function render() {
         shown = [first.s, ...rest.filter(x => x.c).map(x => x.c.s)];
         rows = rest.map(x => connRow(x.b, x.c)).join('');
       } else if (open([bus, train])) headline('Lädt …', 'Verbindungen werden noch einmal geprüft.');
-      else headline('Kein Anschluss gefunden', `241 um ${hm(B.find(b => !b.off).d)} ab ${START.name}, danach ist keine S-Bahn Richtung ${ort} gemeldet.`);
+      else headline('Kein Anschluss gefunden', `241 um ${hm(B.find(b => !b.off).d)} ab ${START.name}, in den zwei Stunden danach ist keine S-Bahn Richtung ${ort} gemeldet.`);
     }
   }
   $('track').hidden = !first;
