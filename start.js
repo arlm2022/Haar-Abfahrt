@@ -2,6 +2,14 @@
 // Läuft vor app.js: fragt die beiden Abfahrtslisten schon ab, während der Rest der Seite noch lädt.
 // app.js übernimmt die Antworten. Weichen die Adressen dort ab, fragt es einfach selbst.
 window.haarStart = {at: Date.now()};
+// Damit beim Laden nichts springt: ohne Fußweg und auf der Rückfahrt ist die Strecke kürzer. Abends kommt oft keine weitere Verbindung,
+// dann erscheint alles unter der Strecke erst, wenn das feststeht, spätestens nach 3 Sekunden.
+{
+  const C = document.documentElement.classList, h = parseInt(new Intl.DateTimeFormat('de-DE', {timeZone: 'Europe/Berlin', hour: 'numeric', hourCycle: 'h23'}).format(Date.now()), 10);
+  let o; try { o = JSON.parse(localStorage.getItem('haar-abfahrt')); } catch { /* nichts gespeichert */ }
+  C.toggle('kurz', !!o?.back || o?.walk?.['de:09184:2165'] == null);
+  if (h >= 20 || h < 4) { C.add('spaet'); setTimeout(() => C.remove('spaet'), 3000); }
+}
 if (!document.hidden) for (const s of ['de:09184:2165&limit=30&transportTypes=REGIONAL_BUS', 'de:09184:2140&limit=30&transportTypes=SBAHN']) {
   const u = 'https://www.mvg.de/api/bgw-pt/v3/departures?globalId=' + s;
   try { (window.haarStart[u] = fetch(u, {signal: AbortSignal.timeout(15000), credentials: 'omit', cache: 'no-store'})).catch(() => {}); } catch { /* dann fragt app.js */ }

@@ -82,9 +82,11 @@ function source(every, max, load) {
       q.fails++;
     }
     q.busy = false;
-    q.next = Date.now() + (q.again && !q.fails ? 5000 : q.fails ? Math.min(max, Math.min(every, 45e3) * 2 ** Math.min(q.fails, 8)) : every);
+    q.next = Date.now() + (q.again && !q.fails ? (q.holes === 1 || q.holes === 2 ? 0 : 5000) : q.fails ? Math.min(max, Math.min(every, 45e3) * 2 ** Math.min(q.fails, 8)) : every);
+    const gleich = q.again && q.next <= Date.now();
     q.again = false;
     render();
+    if (gleich && !document.hidden) q.run();
   };
   return q;
 }
@@ -110,10 +112,10 @@ const deps = (d, keep) => list(d).map(toDep).filter(x => Number.isFinite(x.p) &&
 // Nachfragen mit etwas anderer Anzahl, sonst kommt oft dieselbe lückenhafte Antwort zurück
 const max = q => 30 - Math.min(q.holes || 0, 3);
 const same = x => [x.line, x.p, x.trip ?? x.to].join('|');
-function fill(q, L) {
+function fill(q, L, ab = 0) {              // ab: so viel später beginnt die Liste
   const now = Date.now(), K = new Set(L.map(same)), end = L.length ? L.at(-1).p : 0;
-  // Auffällige Lücke von über 65 Minuten in den nächsten drei Stunden: bis zu dreimal nachfragen (nachts kann sie stimmen)
-  const fresh = now - q.at > 4 * MIN, T = [now, ...L.map(x => x.d)];
+  // Auffällige Lücke von über 65 Minuten in den nächsten drei Stunden: dreimal nachfragen (nachts kann sie stimmen), zweimal sofort und einmal nach 5 Sekunden
+  const fresh = now - q.at > 4 * MIN, T = [now + ab, ...L.map(x => x.d)];
   const hole = !L.length || L.some((x, i) => T[i] < now + 3 * HOUR && x.d - T[i] > 65 * MIN);
   q.holes = hole ? (fresh ? 0 : q.holes || 0) + 1 : 0;
   q.again = fresh || hole && q.holes <= 3; q.sure = !q.again;
@@ -125,6 +127,8 @@ function fill(q, L) {
 const open = Q => Q.some(q => q.data && !q.sure && !q.fails);
 // Das gilt auch, wenn die erste gefundene Fahrt auffällig spät ist
 const far = c => !c || left(c.A.d) > 90;
+// Bis dahin steht schon da, was bekannt ist, mit diesem Zusatz
+const VORL = ' Wird noch geprüft, vielleicht fährt vorher noch eine.';
 
 // 241 läuft bei der MVG als REGIONAL_BUS, nicht als BUS.
 const bus = source(45e3, 10 * MIN, async () =>
@@ -136,7 +140,7 @@ const train = source(45e3, 10 * MIN, async () =>
 const busHaar = source(45e3, 10 * MIN, async () => fill(busHaar, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=${max(busHaar)}&transportTypes=REGIONAL_BUS`), () => true)));
 const from = Object.fromEntries(Object.entries(DIRS).map(([k, z]) => [k, source(45e3, 10 * MIN, async () => fill(from[k], deps(await getJson(`${MVG}departures?globalId=${z.ziel}&limit=${max(from[k])}&transportTypes=SBAHN`), () => true)))]));
 // Eine Abfrage reicht werktags nur gut eine Stunde weit; für die Rückfahrt wird die Stunde danach seltener dazugeholt
-const later = source(3 * MIN, 15 * MIN, async () => fill(later, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=${max(later)}&offsetInMinutes=60&transportTypes=SBAHN`), x => x.line === 'S4' || x.line === 'S6')));
+const later = source(3 * MIN, 15 * MIN, async () => fill(later, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=${max(later)}&offsetInMinutes=60&transportTypes=SBAHN`), x => x.line === 'S4' || x.line === 'S6'), HOUR));
 const trainsBack = () => [...train.data || [], ...(later.data || []).filter(x => !(train.data || []).some(t => t.line === x.line && t.p === x.p && t.to === x.to))];
 const active = () => S.back ? [bus, train, busHaar, from[S.dir]] : [bus, train];
 const where = (d = S.dir) => `${S.back ? 'Von' : 'Nach'} ${DIRS[d].ort}`;
@@ -307,19 +311,23 @@ function renderBack() {
   const soon = trains.find(x => !x.t.off && !x.o.off && minute(x.o.d) >= minute(now));
   const day = t => `${F.day.format(t) === F.day.format(now) ? '' : F.wd.format(t) + ' '}um ${hm(t)}`;
   const list = n => { const L = C.slice(n).filter(x => x.b.off || x.c.s).slice(0, 4); shown.push(...L.filter(x => x.c).map(x => x.c.s)); return L; };
-  if (far(first) && open([...active(), later])) { headline('Lädt …', 'Verbindungen werden noch einmal geprüft.'); return null; }
+  const vorl = far(first) && open([...active(), later]), zug = soon ? ` Nächste S-Bahn zu Haar (S): ${soon.t.line} um ${soon.o.ca || ''}${hm(soon.o.d)} ab ${z.name}.` : '';
+  if (vorl && (!first || left(first.A.d) > 180)) {
+    if (next) { shown = soon ? [soon.t] : []; headline(`Nächste 241 ${day(next.d)}`, `Ab Haar (S).${left(next.d) > 90 ? VORL : ' Die S-Bahn davor wird noch geprüft.'}${zug}`); }
+    else headline('Lädt …', 'Verbindungen werden noch einmal geprüft.');
+    return null;
+  }
   const bad = C.slice(0, i < 0 ? C.length : i).find(x => x.c?.bad);
-  if (bad) verlust = first ? first.b.end.d - bad.b.end.p : Infinity;
-  busVerlust = busLoss(C.slice(0, i < 0 ? C.length : i + 1).map(x => x.b), b => connectBack(b, trains), c => c.b.end.p, first && first.b.end.d);
+  if (bad && !vorl) verlust = first ? first.b.end.d - bad.b.end.p : Infinity;
+  if (!vorl) busVerlust = busLoss(C.slice(0, i < 0 ? C.length : i + 1).map(x => x.b), b => connectBack(b, trains), c => c.b.end.p, first && first.b.end.d);
   if (!first || left(first.A.d) > 180) {       // z. B. nach der letzten 241 des Tages
     shown = soon ? [soon.t] : [];
-    headline('Keine 241 erreichbar', (next ? `Die nächste 241 ab Haar (S) fährt ${day(next.d)}.` : B.length ? 'Alle gemeldeten Fahrten ab Haar (S) fallen aus.' : 'Zurzeit sind ab Haar (S) keine Fahrten gemeldet.') +
-      (soon ? ` Nächste S-Bahn zu Haar (S): ${soon.t.line} um ${soon.o.ca || ''}${hm(soon.o.d)} ab ${z.name}.` : ''));
+    headline('Keine 241 erreichbar', (next ? `Die nächste 241 ab Haar (S) fährt ${day(next.d)}.` : B.length ? 'Alle gemeldeten Fahrten ab Haar (S) fallen aus.' : 'Zurzeit sind ab Haar (S) keine Fahrten gemeldet.') + zug);
     return {first: null, rest: list(0)};
   }
   const A = first.A, m = left(A.d), skip = C.slice(0, i);
   headline(m <= 0 ? `${A.line} fährt jetzt` : `${A.line} in ${span(m)}`,
-    skip.map(x => x.b.off ? `241 um ${hm(x.b.p)} fällt aus. ` : x.c.why && x.c.why + ' ').join('') + (first.why || ''));
+    skip.map(x => x.b.off ? `241 um ${hm(x.b.p)} fällt aus. ` : x.c.why && x.c.why + ' ').join('') + (first.why || '') + (vorl ? VORL : ''));
   shown = [first.s];
   return {first, rest: list(i + 1)};
 }
@@ -558,14 +566,14 @@ $('altB').onclick = () => { altHand = ortKey(); render(); $('alt').focus({preven
 const PAUSE = 3 * HOUR;
 const abend = () => { const h = hour(Date.now()); return h >= 20 || h < 4; };
 const NIGHT = new Map();
-let nightBusy = false;
+let nightBusy = 0;
 function nightLegs(from, to, type, at) {
   const k = [from, to, type, at].join('|'), q = NIGHT.get(k) ?? {fails: 0, next: 0, data: null};
   NIGHT.set(k, q);
-  if (!nightBusy && Date.now() >= q.next && !document.hidden && navigator.onLine) {
-    nightBusy = true;
+  if (nightBusy < 2 && !q.busy && Date.now() >= q.next && !document.hidden && navigator.onLine) {
+    nightBusy++; q.busy = true;
     legs(from, to, type, at).then(d => { q.data = d; q.fails = 0; q.next = Date.now() + HOUR; }, e => { console.warn('Letzte Verbindung:', e.message); q.fails++; q.next = Date.now() + Math.min(15 * MIN, MIN * 2 ** q.fails); })
-      .finally(() => { nightBusy = false; render(); });
+      .finally(() => { nightBusy--; q.busy = false; render(); });
   }
   return q.data;
 }
@@ -600,7 +608,7 @@ function pairFrom(b) {                        // Rückfahrt: späteste S-Bahn vo
 // null = nichts Sicheres bekannt; last fehlt, wenn sie schon weg ist
 function lastConn() {
   const o = S.back ? HAAR : START.id, ride = S.ride[o]?.min, now = Date.now();
-  if (!abend() || !bus.data || !bus.sure || active().some(stale) || !ride) return null;
+  if (!abend() || !bus.data || active().some(stale) || !ride) return null;
   const own = S.back ? busesBack() : [];
   const B = bus.data.filter(x => toHaar(x) !== S.back && !x.sev).sort((x, y) => x.p - y.p)
     .map(x => S.back ? own.find(b => b.end === x) ?? {...x, p: x.p - ride * MIN, d: x.d - ride * MIN, end: x} : x);
@@ -609,14 +617,15 @@ function lastConn() {
   if (i < 0 && B[0].p - now <= PAUSE || !(hour(first.p) >= 3 && hour(first.p) < 12)) return null;
   // Gegenprobe: Die Routenauskunft darf in der Pause keine 241 kennen
   const probe = nightLegs(o, S.back ? START.id : HAAR, 'REGIONAL_BUS', i < 0 ? first.p - PAUSE : B[i].p + MIN);
-  if (!probe || probe.some(x => x.line === '241' && x.p < first.p)) return null;
+  if (probe?.some(x => x.line === '241' && x.p < first.p)) return null;
   const pair = b => b.off ? null : S.back ? pairFrom(b) : pairTo(b);
   let last = null, morgen = null;
   for (let n = i; n >= Math.max(0, i - 2) && !last; n--) { last = pair(B[n]); if (last === undefined) return null; }
   if (i >= 0 && !last) return null;
-  if (last && minute(last.dep) >= minute(now)) return {last};
+  const klar = probe && bus.sure && !(S.back && open([...active(), later]));               // bis dahin nur vorab fragen, nichts anzeigen
+  if (last && minute(last.dep) >= minute(now)) return klar ? {last} : null;
   for (let n = i + 1; n < Math.min(B.length, i + 4) && !morgen; n++) { morgen = pair(B[n]); if (morgen === undefined) return null; }
-  return morgen ? {morgen} : null;
+  return morgen && klar ? {morgen} : null;
 }
 function renderLast(first) {
   let x = lastConn(); if (x?.last && !first) x = null;   // gerade keine Verbindung: der Hinweis würde widersprechen
@@ -746,28 +755,30 @@ function render() {
     else if (!B.some(b => !b.off)) { if (B.length && left(B[0].p) <= 90) busVerlust = Infinity; headline('Keine 241 gefunden', B.length ? 'Alle gemeldeten Fahrten fallen aus.' : 'Zurzeit sind keine Fahrten zu Haar (S) gemeldet.'); }
     else if (!ride) {
       const b = B.find(x => !x.off);
-      headline(lead(b.d), `241 um ${hm(b.d)} ab ${START.name}. ${lookup.ride.fails ? 'Der Umstieg lässt sich gerade nicht berechnen, die Fahrzeit fehlt.' : 'Umstieg wird berechnet …'}`, goText(b.d));
+      if (left(b.d) > 90) headline(`Nächste 241 um ${hm(b.d)}`, `Ab ${START.name}.${open([bus]) ? VORL : ''}`);
+      else headline(lead(b.d), `241 um ${hm(b.d)} ab ${START.name}. ${lookup.ride.fails ? 'Der Umstieg lässt sich gerade nicht berechnen, die Fahrzeit fehlt.' : 'Umstieg wird berechnet …'}`, goText(b.d));
     } else {
       const C = B.map(b => ({b, c: b.off ? null : connect(b, ride)}));
       first = C.find(x => x.c)?.c; verlust = first?.lost ?? 0;
       const lossHin = () => { busVerlust = busLoss(B.filter(b => !first || b.p <= first.b.p), b => connect(b, ride), c => c.s.d, first?.s.d); };
-      if (far(first) && open([bus, train])) first = null;
+      const vorl = far(first) && open([bus, train]);
+      if (vorl) verlust = 0;
       if (first) {
         const off = B.filter(b => b.off && b.p < first.b.p);
         headline(lead(first.b.d),
-          off.map(b => `241 um ${hm(b.p)} fällt aus. `).join('') + (first.why || ''));
+          off.map(b => `241 um ${hm(b.p)} fällt aus. `).join('') + (first.why || '') + (vorl ? VORL : ''));
         $('track').innerHTML = trackHtml(first);
         const rest = C.filter(x => x.c !== first && (x.c || x.b.off)).slice(0, 4);
         shown = [first.s, ...rest.filter(x => x.c).map(x => x.c.s)];
-        lossHin();
+        if (!vorl) lossHin();
         rows = rest.map(x => connRow(x.b, x.c)).join('');
-      } else if (open([bus, train])) headline('Lädt …', 'Verbindungen werden noch einmal geprüft.');
-      else {
+      } else {
         const b = B.find(b => !b.off);
         // Nachts oder frühmorgens reichen die Zugdaten noch nicht bis zur nächsten 241, das ist keine Störung
-        if (left(b.d) > 90) headline(`Nächste 241 um ${hm(b.d)}`, `Ab ${START.name}. Für die S-Bahn danach gibt es noch keine Daten.`);
+        if (left(b.d) > 90) headline(`Nächste 241 um ${hm(b.d)}`, `Ab ${START.name}. Für die S-Bahn danach gibt es noch keine Daten.${vorl ? VORL : ''}`);
+        else if (vorl) headline(lead(b.d), `241 um ${hm(b.d)} ab ${START.name}. Die S-Bahn danach wird noch geprüft.`, goText(b.d));
         else { verlust = Infinity; headline('Kein Anschluss gefunden', `241 um ${hm(b.d)} ab ${START.name}, in den zwei Stunden danach ist keine S-Bahn Richtung ${ort} gemeldet.`); }
-        lossHin();
+        if (!vorl) lossHin();
       }
     }
   }
@@ -786,6 +797,8 @@ function render() {
   askRoutes();
   document.body.classList.toggle('back', S.back);
   document.body.classList.toggle('lade', !first && ($('goh').textContent === 'Lädt …' || $('gop').textContent.endsWith('berechnet …')));   // hält den Platz frei
+  document.documentElement.classList.toggle('kurz', S.back || walk() == null);
+  if (!document.body.classList.contains('lade')) document.documentElement.classList.remove('spaet');
   if (!da && fahrtenDa()) setTimeout(poll);     // jetzt Wetter und Müllabfuhr
   document.documentElement.style.overflowAnchor = openRow || warnMoved ? 'none' : '';
   const n = rowTop(); if (n !== y && y >= 0 && y < innerHeight && n != null) scrollBy(0, n - y);
