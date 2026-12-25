@@ -101,6 +101,8 @@ const deps = (d, keep) => list(d).map(toDep).filter(x => Number.isFinite(x.p) &&
 
 // Die MVG lässt in manchen Antworten Fahrten mittendrin aus (am 25.12.2026 mehrfach, bei gleicher Abfrage).
 // Deshalb: nach dem ersten Laden bald noch einmal fragen und fehlende Fahrten erst nach drei weiteren Antworten streichen.
+// Nachfragen mit etwas anderer Anzahl, sonst kommt oft dieselbe lückenhafte Antwort zurück
+const max = q => 30 - Math.min(q.holes || 0, 3);
 const same = x => [x.line, x.p, x.trip ?? x.to].join('|');
 function fill(q, L) {
   const now = Date.now(), K = new Set(L.map(same)), end = L.length ? L.at(-1).p : 0;
@@ -115,18 +117,20 @@ function fill(q, L) {
 
 // „Keine Verbindung“ erst melden, wenn die zweite Abfrage das bestätigt (oder gescheitert ist)
 const open = Q => Q.some(q => q.data && !q.sure && !q.fails);
+// Das gilt auch, wenn die erste gefundene Fahrt auffällig spät ist
+const far = c => !c || left(c.A.d) > 90;
 
 // 241 läuft bei der MVG als REGIONAL_BUS, nicht als BUS.
 const bus = source(45e3, 10 * MIN, async () =>
-  fill(bus, deps(await getJson(`${MVG}departures?globalId=${START.id}&limit=30&transportTypes=REGIONAL_BUS`), x => x.line === '241')));
+  fill(bus, deps(await getJson(`${MVG}departures?globalId=${START.id}&limit=${max(bus)}&transportTypes=REGIONAL_BUS`), x => x.line === '241')));
 const train = source(45e3, 10 * MIN, async () =>
-  fill(train, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=30&transportTypes=SBAHN`), x => x.line === 'S4' || x.line === 'S6')));
+  fill(train, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=${max(train)}&transportTypes=SBAHN`), x => x.line === 'S4' || x.line === 'S6')));
 
 // Nur für die Rückfahrt: 241 ab Haar (S) und S-Bahn ab Karlsplatz oder Vaterstetten
-const busHaar = source(45e3, 10 * MIN, async () => fill(busHaar, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=30&transportTypes=REGIONAL_BUS`), () => true)));
-const from = Object.fromEntries(Object.entries(DIRS).map(([k, z]) => [k, source(45e3, 10 * MIN, async () => fill(from[k], deps(await getJson(`${MVG}departures?globalId=${z.ziel}&limit=30&transportTypes=SBAHN`), () => true)))]));
+const busHaar = source(45e3, 10 * MIN, async () => fill(busHaar, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=${max(busHaar)}&transportTypes=REGIONAL_BUS`), () => true)));
+const from = Object.fromEntries(Object.entries(DIRS).map(([k, z]) => [k, source(45e3, 10 * MIN, async () => fill(from[k], deps(await getJson(`${MVG}departures?globalId=${z.ziel}&limit=${max(from[k])}&transportTypes=SBAHN`), () => true)))]));
 // Eine Abfrage reicht werktags nur gut eine Stunde weit; für die Rückfahrt wird die Stunde danach seltener dazugeholt
-const later = source(3 * MIN, 15 * MIN, async () => fill(later, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=30&offsetInMinutes=60&transportTypes=SBAHN`), x => x.line === 'S4' || x.line === 'S6')));
+const later = source(3 * MIN, 15 * MIN, async () => fill(later, deps(await getJson(`${MVG}departures?globalId=${HAAR}&limit=${max(later)}&offsetInMinutes=60&transportTypes=SBAHN`), x => x.line === 'S4' || x.line === 'S6')));
 const trainsBack = () => [...train.data || [], ...(later.data || []).filter(x => !(train.data || []).some(t => t.line === x.line && t.p === x.p && t.to === x.to))];
 const active = () => S.back ? [bus, train, busHaar, from[S.dir]] : [bus, train];
 const where = (d = S.dir) => `${S.back ? 'Von' : 'Nach'} ${DIRS[d].ort}`;
@@ -287,7 +291,7 @@ function renderBack() {
   const soon = trains.find(x => !x.t.off && !x.o.off && minute(x.o.d) >= minute(now));
   const day = t => `${F.day.format(t) === F.day.format(now) ? '' : F.wd.format(t) + ' '}um ${hm(t)}`;
   const list = n => { const L = C.slice(n).filter(x => x.b.off || x.c.s).slice(0, 4); shown.push(...L.filter(x => x.c).map(x => x.c.s)); return L; };
-  if (!first && open([...active(), later])) { headline('Lädt …', 'Verbindungen werden noch einmal geprüft.'); return null; }
+  if (far(first) && open([...active(), later])) { headline('Lädt …', 'Verbindungen werden noch einmal geprüft.'); return null; }
   if (!first || left(first.A.d) > 180) {       // z. B. nach der letzten 241 des Tages
     shown = soon ? [soon.t] : [];
     headline('Keine 241 erreichbar', (next ? `Die nächste 241 ab Haar (S) fährt ${day(next.d)}.` : 'Zurzeit sind ab Haar (S) keine Fahrten gemeldet.') +
@@ -479,6 +483,7 @@ function render() {
     } else {
       const C = B.map(b => ({b, c: b.off ? null : connect(b, ride)}));
       first = C.find(x => x.c)?.c;
+      if (far(first) && open([bus, train])) first = null;
       if (first) {
         const off = B.filter(b => b.off && b.p < first.b.p);
         headline(lead(first.b.d),
