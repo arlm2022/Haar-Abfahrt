@@ -70,6 +70,7 @@ button{font:inherit;color:inherit;min-height:44px;border-radius:10px;cursor:poin
 .inc.plan>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.inc.plan small{display:none}
 /* Warnungen wie ein Warnschild: gelb mit schwarzem Rahmen. Gelb ist nur dafür da, ab Stufe 3 rot. */
 .warn{--tri:var(--warn);background:var(--warn);color:var(--warn-ink);border:3px solid var(--warn-ink);box-shadow:0 0 0 3px var(--warn);margin:13px 3px 3px;width:calc(100% - 6px);padding:6px 10px}
+#warn:not([hidden])+.sr+.bar{margin-top:14px}
 .warn b,.warn small{color:inherit}.warn svg{width:18px;height:16px;margin-right:7px;vertical-align:-1px}
 .warn.sev{--tri:var(--sev);background:var(--sev);color:var(--on);box-shadow:0 0 0 3px var(--on)}
 .warn:focus-visible{outline-offset:5px}.mild:focus-visible{outline-offset:2px}

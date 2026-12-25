@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#13307f" media="(prefers-color-scheme:dark)">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2f9c'/%3E%3Cpath d='M10 7v18M22 7v18M10 16h12' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <div class="lost" id="lost" role="status" hidden><div class="w" id="lostT"></div></div>
@@ -23,6 +23,7 @@
 <button class="wx" id="wx" aria-haspopup="dialog" hidden><span id="wxi"></span><span><b id="wxt"></b><span id="wxn"></span></span></button>
 <button id="ref"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 3.5v5h-5"/></svg><span id="refT">Aktualisieren</span></button>
 </div>
+<button class="inc warn" id="warn" aria-haspopup="dialog" hidden></button><p class="sr" id="warnS" role="status"></p>
 <div class="bar">
 <div class="seg way" id="way" role="group" aria-label="Hinfahrt oder Rückfahrt">
 <button data-b="0" aria-pressed="true">Hinfahrt nach</button><button data-b="1" aria-pressed="false">Rückfahrt von</button>
@@ -31,7 +32,7 @@
 <button data-v="m" aria-pressed="true">Karlsplatz</button><button data-v="p" aria-pressed="false">Pasing</button><button data-v="v" aria-pressed="false">Vaterstetten</button>
 </div>
 </div>
-<div class="note-top"><button class="inc warn" id="warn" aria-haspopup="dialog" hidden></button><p class="sr" id="warnS" role="status"></p><span id="incTop"><button class="inc" id="inc" aria-haspopup="dialog" hidden></button></span><button class="altb" id="altB" hidden>Wege ohne S-Bahn zeigen</button><p class="sr" id="incS" role="status"></p></div>
+<div class="note-top"><span id="incTop"><button class="inc" id="inc" aria-haspopup="dialog" hidden></button></span><button class="altb" id="altB" hidden>Wege ohne S-Bahn zeigen</button><p class="sr" id="incS" role="status"></p></div>
 <div class="go"><h1 id="goh">Lädt …</h1><p id="gop"></p></div>
 <section class="alt" id="alt" tabindex="-1" aria-labelledby="altH" hidden>
 <h2 id="altH">Ohne S-Bahn</h2><p id="altT" role="status"></p>
@@ -78,6 +79,6 @@
 <p><a href="https://verkehrslage.db.info/de/region/DB_SBahn_Muenchen" target="_blank" rel="noopener noreferrer">Störungen der S-Bahn München bei der DB</a><br><a href="https://warnung.bund.de/meldungen" target="_blank" rel="noopener noreferrer">Hochwasser und weitere amtliche Warnungen beim Bund</a></p>
 </div></footer>
 <noscript>Diese Seite braucht JavaScript.</noscript>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

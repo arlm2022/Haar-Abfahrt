@@ -558,9 +558,19 @@ function warnLine(b, L) {
   if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
   b.hidden = !x; b.classList.toggle('sev', x?.level >= 3);
 }
+let touch = 0, warnMoved = false;
+addEventListener('pointerdown', () => { clearTimeout(touch); touch = -1; }, true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { clearTimeout(touch); touch = setTimeout(() => { touch = 0; render(); }, 400); }, true);
 function renderWarnings() {
   W = warnings();
-  warnLine($('warn'), W.filter(a => a.level > 1));     // Stufe 1 (z. B. Frost) steht nur beim Wetter
+  // Die Warnung steht über den Knöpfen: nicht ändern, solange ein Finger aufliegt, und die Scrollposition ausgleichen
+  if (!touch) {
+    const y = $('way').getBoundingClientRect().top;
+    warnLine($('warn'), W.filter(a => a.level > 1));   // Stufe 1 (z. B. Frost) steht nur beim Wetter
+    const d = $('way').getBoundingClientRect().top - y;
+    warnMoved = d !== 0 && scrollY > 0;
+    if (warnMoved) { document.documentElement.style.overflowAnchor = 'none'; scrollBy(0, d); }
+  }
   warnLine($('mild'), W.filter(a => a.level === 1));
   const miss = areas().filter(a => stale(a.q)).map(a => a.name);
   $('warnMiss').hidden = !miss.length;
@@ -654,7 +664,7 @@ function render() {
   renderWarnings();
   renderWeather();
   askRoutes();
-  document.documentElement.style.overflowAnchor = openRow ? 'none' : '';
+  document.documentElement.style.overflowAnchor = openRow || warnMoved ? 'none' : '';
   const n = rowTop(); if (n !== y && y >= 0 && y < innerHeight && n != null) scrollBy(0, n - y);
 }
 
