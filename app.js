@@ -316,21 +316,30 @@ const change = c => c.x < KNAPP ? `<span class="late">Knapper Umstieg, ${c.x} Mi
 
 const grund = t => t.info ? `<em class="why">${esc(t.info)}</em>` : '';
 
-function trackHtml(c) {
+// mehr: aufgeklappte Verbindung, je Fahrt mit Planzeit, Fahrzeit und Datenquelle
+function trackHtml(c, mehr) {
   const z = arrival(c), w = S.back ? null : walk(), {A, B} = c;
+  const at = Math.min(...active().map(q => q.at).filter(Boolean)), old = active().some(stale);
+  const leg = (t, to, ca) => mehr ? `<em class="leg">${[t.late && `geplant ${hm(t.p)}`, to && `${ca || ''}${minute(to) - minute(t.d)} Min Fahrt`, src(t.live, at, old)].filter(Boolean).join(', ')}</em>` : '';
+  const small = mehr && !S.back ? (A.late ? `<span class="late">${lateMin(A)}</span>` : '') : A.small, end = mehr ? '' : `<small>${connSrc(c)}</small>`;
   return (w == null ? '' : `<li class="gap weg"><b>${hm(c.leave)}</b><span class="los">${goText(c.A.d)}</span><small>${w} Min zu Fuß</small></li>`) +
-    `<li class="l${esc(A.line)}"><b>${A.ca ? '<small>ca.</small>' : ''}${hm(A.d)}</b><span>${esc(A.name)}</span><small>${badge(A.line)} ${A.small}</small>${grund(A)}</li>` +
+    `<li class="l${esc(A.line)}"><b>${A.ca ? '<small>ca.</small>' : ''}${hm(A.d)}</b><span>${esc(A.name)}</span><small>${badge(A.line)} ${small}</small>${leg(A, c.a, A.ca)}${grund(A)}</li>` +
     `<li class="gap"><b>${hm(c.a)}</b><span>Haar (S)</span><small>${change(c)}</small></li>` +
-    `<li class="l${esc(B.line)}"><b>${hm(B.d)}</b><span>${B.name}</span><small>${badge(B.line)} ${B.small}</small>${grund(B)}</li>` +
-    (z ? `<li><b>${z.ca ? '<small>ca.</small>' : ''}${hm(z.t)}</b><span>${z.name}</span><small>${connSrc(c)}</small></li>`
-       : `<li><b>–</b><span>Endet in ${esc(c.s.end || c.s.to)}</span><small>${connSrc(c)}</small></li>`);
+    `<li class="l${esc(B.line)}"><b>${hm(B.d)}</b><span>${B.name}</span><small>${badge(B.line)} ${B.small}</small>${leg(B, z?.t, z?.ca)}${grund(B)}</li>` +
+    (z ? `<li><b>${z.ca ? '<small>ca.</small>' : ''}${hm(z.t)}</b><span>${z.name}</span>${end}</li>`
+       : `<li><b>–</b><span>Endet in ${esc(c.s.end || c.s.to)}</span>${end}</li>`);
 }
+// Weitere Verbindungen: Antippen zeigt die ganze Strecke, immer nur eine ist offen
+let openRow = '';
 function connRow(b, c) {
-  if (b.off) return `<li class="off"><div class="t">${hm(b.p)}${dayNote(b.p)}</div><div class="m">${badge('241')}<span class="note">${S.back ? 'Ab Haar (S), fällt aus' : 'Fällt aus'}</span>${b.info ? `<small>${esc(b.info)}</small>` : ''}</div><div class="r"></div></li>`;
+  const k = [S.dir, S.back, b.trip ?? b.p].join(), on = k === openRow, tap = `<button class="row" data-k="${esc(k)}" aria-expanded="${on}">`;
+  if (b.off) return `<li class="off">${tap}<span class="t">${hm(b.p)}${dayNote(b.p)}</span><span class="m">${badge('241')}<span class="note">${S.back ? 'Ab Haar (S), fällt aus' : 'Fällt aus'}</span></span><span class="r"><span class="an"></span></span></button>` +
+    (on ? `<div class="mehr"><p><b>Die 241 um ${hm(b.p)} ab ${S.back ? 'Haar (S)' : START.name} nach ${esc(b.to.split(',')[0])} fällt aus.</b></p><p>${b.info ? `Grund: ${esc(b.info)}` : 'Einen Grund meldet die MVG nicht.'}</p></div>` : '') + '</li>';
   const z = arrival(c), {A, B} = c;
-  return `<li><div class="t">${A.ca ? '<i>ca.</i> ' : ''}${hm(A.d)}${lateTxt(A)}${dayNote(A.d)}${S.back || walk() == null ? `<small>${inMin(A.d)}</small>` : `<small>los ${hm(c.leave)}</small>`}</div>` +
-    `<div class="m">${badge(A.line)}<span class="to" aria-hidden="true">→</span>${badge(B.line)}<span>${hm(B.d)}${lateTxt(B)}</span><small>${B.g == null ? '' : gleis(B) + ', '}${change(c)}</small>${c.s.info ? `<small>${esc(c.s.info)}</small>` : ''}${c.why ? `<small>${esc(c.why)}</small>` : ''}</div>` +
-    `<div class="r">${z ? `${z.ca}${hm(z.t)}<small class="ort">${z.kurz}</small>` : ''}<small>${connSrc(c)}</small></div></li>`;
+  return `<li>${tap}<span class="t">${A.ca ? '<i>ca.</i> ' : ''}${hm(A.d)}${lateTxt(A)}${dayNote(A.d)}${S.back || walk() == null ? `<small>${inMin(A.d)}</small>` : `<small>los ${hm(c.leave)}</small>`}</span>` +
+    `<span class="m">${badge(A.line)}<span class="to" aria-hidden="true">→</span>${badge(B.line)}<span>${hm(B.d)}${lateTxt(B)}</span><small>${B.g == null ? '' : gleis(B) + ', '}${change(c)}</small>${c.s.info ? `<small>${esc(c.s.info)}</small>` : ''}${c.why ? `<small>${esc(c.why)}</small>` : ''}</span>` +
+    `<span class="r"><span class="an">${z ? z.ca + hm(z.t) : ''}</span><small>${connSrc(c)}</small></span></button>` +
+    (on ? `<ol class="track mehr" role="list" aria-label="Verbindung um ${hm(A.d)} Uhr">${trackHtml(c, true)}</ol>` : '') + '</li>';
 }
 
 // ---------- Störungen ----------
@@ -445,10 +454,20 @@ const headline = (h, p, go = '') => { $('goh').innerHTML = nr(h); $('gop').inner
 const lead = dep => left(dep) <= 0 ? '241 fährt jetzt' : `241 in ${span(left(dep))}`;
 const goText = dep => { if (walk() == null) return ''; const m = left(dep) - walk() - 1; return m <= 0 ? 'Jetzt losgehen' : `In ${span(m)} losgehen`; };
 // Fahrten, die man zu Fuß noch erreicht (Fußweg + 1 Min Reserve)
+let rowsHtml = '';
+const rowOf = k => [...$('conn').querySelectorAll('button')].find(b => b.dataset.k === k);
+const rowTop = () => rowOf(openRow)?.getBoundingClientRect().top;
+function setRows(h) {                         // nur bei Änderungen neu schreiben, der Fokus bleibt auf der Zeile
+  if (h === rowsHtml) return;
+  const f = $('conn').contains(document.activeElement) && document.activeElement.dataset.k;
+  rowsHtml = h; $('conn').innerHTML = h;
+  rowOf(f)?.focus({preventScroll: true});
+}
 const reachable = f => (bus.data || []).filter(b => f(b) && !b.sev && minute(b.off ? b.p : b.d) - (walk() == null ? 0 : walk() + 1) >= minute(Date.now()));
 
 function render() {
   const now = Date.now(), ort = DIRS[S.dir].ort, w = walk();
+  const y = rowTop();                         // eine offene Zeile bleibt beim Aktualisieren an ihrem Platz
   $('clock').textContent = hm(now); $('date').textContent = F.top.format(now);
   for (const b of $('dir').children) {
     b.setAttribute('aria-pressed', b.dataset.v === S.dir);
@@ -497,7 +516,7 @@ function render() {
     }
   }
   $('track').hidden = !first;
-  $('sConn').hidden = !rows; $('conn').innerHTML = rows && `<ul class="rows">${rows}</ul>`;
+  $('sConn').hidden = !rows; setRows(rows && `<ul class="rows">${rows}</ul>`);
   const ok = active().map(q => q.at).filter(Boolean);
   $('upd').textContent = ok.length ? `Stand ${hm(Math.min(...ok))} Uhr${stale(news) ? ', MVG-Meldungen nicht abrufbar' : ''}` : '';
   $('wxAt').textContent = wx.at ? `Wetter von ${hm(wx.at)} Uhr` : '';
@@ -505,6 +524,8 @@ function render() {
   renderWarnings();
   renderWeather();
   askRoutes();
+  document.documentElement.style.overflowAnchor = openRow ? 'none' : '';
+  const n = rowTop(); if (n !== y && y >= 0 && y < innerHeight && n != null) scrollBy(0, n - y);
 }
 
 // ---------- Wetter ----------
@@ -644,6 +665,11 @@ $('setup').querySelector('a').onclick = e => { e.preventDefault(); $('sSet').scr
 $('chg').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   S.change = Math.min(15, Math.max(1, S.change + +b.dataset.d)); save(); render();
+};
+$('conn').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  const k = b.dataset.k, y = b.getBoundingClientRect().top;
+  openRow = k === openRow ? '' : k; render();
+  scrollBy(0, (rowOf(k)?.getBoundingClientRect().top ?? y) - y);   // schließt darüber eine andere, springt nichts
 };
 $('dir').onclick = e => { const b = e.target.closest('button'); if (b) { S.dir = b.dataset.v; save(); render(); poll(); } };
 $('way').onclick = e => { const b = e.target.closest('button'); if (b) { S.back = b.dataset.b === '1'; save(); render(); poll(); } };
