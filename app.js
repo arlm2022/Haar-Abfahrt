@@ -358,10 +358,12 @@ function trainTrouble() {
   }
   return [...G].filter(([, T]) => T.length > 1 || T.some(t => t.off || t.short || t.late >= LATE)).map(([title, T]) => ({title, trains: T, lines: [...new Set(T.map(t => t.line))].sort()}));
 }
+const PLAN_MAX = 14 * 24 * HOUR;             // Geplantes, das länger dauert, wird nicht gezeigt
 function notices() {
   const now = Date.now(), today = F.day.format(now), halte = DIRS[S.dir].halte;
   const M = (news.data || []).flatMap(x => {
     const d = x.when.find(w => w.to > now && (w.from <= now || F.day.format(w.from) === today));
+    if (x.plan && d && !(d.to - d.from <= PLAN_MAX)) return [];     // monatelange Baustellen kennt man
     if (!d || x.plan && x.at.length && !x.lines.includes('241') && !x.at.some(id => halte.includes(id))) return [];
     const bis = !Number.isFinite(d.to) ? '' : F.day.format(d.to) === today ? `bis ${hm(d.to)} Uhr` : `bis ${F.date.format(d.to)}`;
     return [{...x, time: [d.from > now ? `ab ${hm(d.from)} Uhr` : '', bis].filter(Boolean).join(' ')}];
