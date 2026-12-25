@@ -213,8 +213,10 @@ let shown = [];                              // Züge, deren Ankunft gerade ange
 // ---------- Umstieg ----------
 const stale = q => q.fails > 0;
 const src = (live, at, old) => old ? `Stand ${hm(at)}` : live ? '<span class="live">live</span>' : 'laut Fahrplan';
-const lateTxt = t => t.late > 0 ? ` <span class="late">+${t.late}</span>` : t.late < 0 ? ` <span class="late">−${-t.late}</span>` : '';
-const lateMin = t => t.late > 0 ? `+${t.late} Min` : `${-t.late} Min früher`;
+// Abweichung vom Fahrplan: +2 Min oder −1 Min, vorgelesen als „2 Minuten später“ oder „1 Minute früher“
+const abw = (t, unit) => `<span aria-hidden="true">${t.late > 0 ? '+' : '−'}${Math.abs(t.late)}${unit}</span><span class="sr">${Math.abs(t.late)} Minute${Math.abs(t.late) > 1 ? 'n' : ''} ${t.late > 0 ? 'später' : 'früher'}</span>`;
+const lateTxt = t => t.late ? ` <span class="late">${abw(t, '')}</span>` : '';
+const lateMin = t => abw(t, '\u00a0Min');
 const badge = l => `<span class="ln l${esc(l)}">${esc(l)}</span>`;
 const gleis = t => t.g == null ? '' : t.gNew ? `<span class="late">Gleis ${esc(t.g)} (geändert)</span>` : `Gleis ${esc(t.g)}`;
 // Züge der gewählten Richtung; alle östlichen Ziele liegen in oder hinter Vaterstetten, in Haar endende Züge zählen nirgends.
@@ -556,9 +558,19 @@ function warnLine(b, L) {
   if (b.dataset.h !== html) { b.dataset.h = html; b.innerHTML = html; }
   b.hidden = !x; b.classList.toggle('sev', x?.level >= 3);
 }
+let touch = 0, warnMoved = false;
+addEventListener('pointerdown', () => { clearTimeout(touch); touch = -1; }, true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { clearTimeout(touch); touch = setTimeout(() => { touch = 0; render(); }, 400); }, true);
 function renderWarnings() {
   W = warnings();
-  warnLine($('warn'), W.filter(a => a.level > 1));     // Stufe 1 (z. B. Frost) steht nur beim Wetter
+  // Die Warnung steht über den Knöpfen: nicht ändern, solange ein Finger aufliegt, und die Scrollposition ausgleichen
+  if (!touch) {
+    const y = $('way').getBoundingClientRect().top;
+    warnLine($('warn'), W.filter(a => a.level > 1));   // Stufe 1 (z. B. Frost) steht nur beim Wetter
+    const d = $('way').getBoundingClientRect().top - y;
+    warnMoved = d !== 0 && scrollY > 0;
+    if (warnMoved) { document.documentElement.style.overflowAnchor = 'none'; scrollBy(0, d); }
+  }
   warnLine($('mild'), W.filter(a => a.level === 1));
   const miss = areas().filter(a => stale(a.q)).map(a => a.name);
   $('warnMiss').hidden = !miss.length;
@@ -652,7 +664,7 @@ function render() {
   renderWarnings();
   renderWeather();
   askRoutes();
-  document.documentElement.style.overflowAnchor = openRow ? 'none' : '';
+  document.documentElement.style.overflowAnchor = openRow || warnMoved ? 'none' : '';
   const n = rowTop(); if (n !== y && y >= 0 && y < innerHeight && n != null) scrollBy(0, n - y);
 }
 
