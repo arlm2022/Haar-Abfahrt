@@ -20,7 +20,7 @@
 <div class="stand"><p id="upd"></p><button id="ref">Aktualisieren</button></div>
 <button class="wx" id="wx" aria-haspopup="dialog" hidden><span id="wxi"></span><span><b id="wxt"></b><span id="wxn"></span></span></button>
 </div>
-<div class="go"><h1 id="goh">Lädt …</h1><p id="gop"></p><button class="inc warn" id="warn" aria-haspopup="dialog" hidden></button><p class="sr" id="warnS" role="status"></p><button class="inc" id="inc" aria-haspopup="dialog" hidden></button><p class="sr" id="incS" role="status"></p><p class="hint" id="hint" hidden></p></div>
+<div class="go"><h1 id="goh">Lädt …</h1><p id="gop"></p><button class="inc warn" id="warn" aria-haspopup="dialog" hidden></button><p class="sr" id="warnS" role="status"></p><button class="inc" id="inc" aria-haspopup="dialog" hidden></button><p class="sr" id="incS" role="status"></p></div>
 </div></header>
 
 <main>
@@ -31,10 +31,7 @@
 </div>
 <button id="back" aria-pressed="false">Rückfahrt</button>
 </div>
-<div class="ctl" id="ctl">
-<div class="step" id="walk"><span>Fußweg</span><button data-d="-1" aria-label="Fußweg eine Minute kürzer">−</button><output id="walkO"></output><button data-d="1" aria-label="Fußweg eine Minute länger">+</button></div>
-<div class="step" id="chg"><span>Umstieg mind.</span><button data-d="-1" aria-label="Mindestumstieg eine Minute kürzer">−</button><output id="chgO"></output><button data-d="1" aria-label="Mindestumstieg eine Minute länger">+</button></div>
-</div>
+<p class="msg" id="setup" hidden><a href="#sSet">Fußweg einstellen</a>, dann steht hier, wann du losgehen musst.</p>
 <ol class="track" id="track" hidden></ol>
 </div></section>
 
@@ -55,6 +52,14 @@
 </div>
 </div></section>
 </div>
+
+<section id="sSet" class="set"><div class="w">
+<div class="head"><h2>Einstellungen</h2></div>
+<div class="ctl" id="ctl">
+<div class="step" id="walk"><span>Fußweg</span><button data-d="-1" aria-label="Fußweg eine Minute kürzer">−</button><output id="walkO"></output><button data-d="1" aria-label="Fußweg eine Minute länger">+</button></div>
+<div class="step" id="chg"><span>Umstieg mind.</span><button data-d="-1" aria-label="Mindestumstieg eine Minute kürzer">−</button><output id="chgO"></output><button data-d="1" aria-label="Mindestumstieg eine Minute länger">+</button></div>
+</div>
+</div></section>
 </main>
 <dialog id="dlg" aria-labelledby="dlgT"><div class="dlg"><div class="head"><div><h2 id="dlgT"></h2><p id="dlgS"></p></div><button id="dlgX">Schließen</button></div><div id="dlgB"></div></div></dialog>
 

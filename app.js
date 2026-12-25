@@ -451,7 +451,7 @@ function render() {
     b.setAttribute('aria-pressed', b.dataset.v === S.dir);
     b.textContent = where(b.dataset.v);
   }
-  $('back').setAttribute('aria-pressed', S.back); $('walk').hidden = S.back;
+  $('back').setAttribute('aria-pressed', S.back); $('setup').hidden = S.back || w != null;
   $('walkO').textContent = w == null ? 'offen' : w + ' Min'; $('chgO').textContent = S.change + ' Min';
   $('walk').children[1].disabled = w == null || w <= 0;
   shown = [];
@@ -563,7 +563,7 @@ function outlook(H, code) {
   const end = e < H.length ? hour(H[e].t) : null, from = hour(H[a].t);
   const when = a === 0 ? (end == null ? 'in den nächsten 12 Stunden' : `bis ${end} Uhr`) : `ab ${from} Uhr`;
   const after = end == null || a > 0 ? '' : wet.indexOf(true, e) < 0 ? ', danach trocken' : `, wieder ab ${hour(H[wet.indexOf(true, e)].t)} Uhr`;
-  return {h: `${what} ${when}${after}`, tip: what === 'Schnee' ? `Schnee ${when}` : `Schirm mitnehmen, ${what} ${when}`};
+  return {h: `${what} ${when}${after}`};
 }
 
 // Zwei Stunden zu einem Feld zusammenfassen; Symbol und Risiko von der nasseren Stunde
@@ -595,7 +595,7 @@ function renderWeather() {
     $('wxn').innerHTML = kind(c.weather_code)[1] + (has(c.apparent_temperature) ? `, <i>gefühlt ${num(c.apparent_temperature)} °C</i>` : '');
   }
   const o = H.length ? outlook(H, c.weather_code) : {h: 'Wetter'};
-  $('wxH').textContent = o.h; $('hint').hidden = !o.tip; $('hint').textContent = o.tip || '';
+  $('wxH').textContent = o.h;
   $('hours').innerHTML = P.map((h, i) => `<button data-i="${i}" aria-haspopup="dialog" aria-label="${hour(h.t)} bis ${hour(h.end)} Uhr, ${kind(h.code)[1]}${has(h.temp) ? `, ${num(h.temp)} Grad` : ''}${has(h.risk) ? `, Regenrisiko ${num(h.risk)} Prozent` : ''}"><span>${hour(h.t)} Uhr</span>${icon(h.code, h.day)}<b>${val(h.temp, '°') ?? '–'}</b>${risk(h.risk)}</button>`).join('');
 
   const Y = d.daily, y = (k, i) => Y[k]?.[i], today = F.day.format(Date.now());
@@ -634,6 +634,7 @@ $('walk').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   S.walk[START.id] = Math.min(60, Math.max(0, (walk() ?? 0) + +b.dataset.d)); save(); render();
 };
+$('setup').querySelector('a').onclick = e => { e.preventDefault(); $('sSet').scrollIntoView(); $('walk').lastElementChild.focus({preventScroll: true}); };
 $('chg').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   S.change = Math.min(15, Math.max(1, S.change + +b.dataset.d)); save(); render();
