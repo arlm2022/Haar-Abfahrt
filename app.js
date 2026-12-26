@@ -944,7 +944,7 @@ $('dlgX').onclick = () => $('dlg').close();
 $('dlg').onclick = e => { if (e.target === $('dlg')) $('dlg').close(); };
 
 // ---------- Müllabfuhr ----------
-// Termine aus muell.json. Wie beim Wetter steht sofort der gespeicherte Stand da, die Datei wird erst nach den Fahrten geladen.
+// Termine aus muell.json. Wie beim Wetter steht sofort der gespeicherte Stand da, erneuert wird er erst nach den Fahrten.
 const MU_KEY = 'haar-abfahrt-muell';
 const TAG = /^\d{4}-\d\d-\d\d$/;
 function plan(d) {                             // Datum → was abgeholt wird
@@ -955,7 +955,7 @@ function plan(d) {                             // Datum → was abgeholt wird
   return {von: d.von, bis: d.bis, am};
 }
 const mu = source(12 * HOUR, 60 * MIN, async () => {
-  const r = await fetch('muell.json', {signal: AbortSignal.timeout(30000), credentials: 'omit', cache: 'no-cache'});
+  const r = await fetch('muell.json', {signal: AbortSignal.timeout(30000), credentials: 'omit', cache: 'no-cache', priority: 'low'});
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const d = await r.json(), p = plan(d);
   try { localStorage.setItem(MU_KEY, JSON.stringify({at: Date.now(), d})); } catch { /* egal */ }
@@ -1010,12 +1010,13 @@ $('dir').onclick = e => { const b = e.target.closest('button'); if (b) { S.dir =
 $('way').onclick = e => { const b = e.target.closest('button'); if (b) { S.back = b.dataset.b === '1'; save(); render(); poll(); } };
 
 // Die Fahrten haben Vorrang: Wetter und Müllabfuhr werden erst geladen, wenn die Verbindung dasteht, spätestens nach 3 Sekunden.
+// Ausnahme: Fehlen die Mülltermine noch ganz, kommt die kleine Datei gleich nach den Abfragen der Abfahrten, sie liegt auf demselben Server wie die Seite.
 let ab = performance.now(), da = false;
 const fahrtenDa = () => da ||= performance.now() - ab > 3000 || !document.body.classList.contains('lade') && active().every(q => q.fails || q.data && !q.old);
 function poll(force) {
   if (document.hidden) return;                // im Hintergrund wird nichts geladen
   wxNext();
-  return Promise.all([...active().map(q => q.run(force)), S.back && later.run(force), (force || fahrtenDa()) && wx.run(force), (force || fahrtenDa()) && mu.run(), news.run(force), force && altOn && askAlt(true), ...areas().map(a => a.q.run(force))]);
+  return Promise.all([...active().map(q => q.run(force)), S.back && later.run(force), (force || fahrtenDa()) && wx.run(force), (force || !mu.data || fahrtenDa()) && mu.run(), news.run(force), force && altOn && askAlt(true), ...areas().map(a => a.q.run(force))]);
 }
 let lastRef = 0;
 $('ref').onclick = async () => {
