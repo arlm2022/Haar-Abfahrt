@@ -13,8 +13,8 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2f9c'/%3E%3Cpath d='M10 7v18M22 7v18M10 16h12' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://www.mvg.de" crossorigin>
 <link rel="preconnect" href="https://api.brightsky.dev" crossorigin>
-<script src="start.js?v=25"></script>
-<link rel="stylesheet" href="style.css?v=25">
+<script src="start.js?v=26"></script>
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body class="lade">
 <div class="lost" id="lost" role="status" hidden><div class="w" id="lostT"></div></div>
@@ -75,7 +75,7 @@
 <section id="sSet" class="set"><details class="w" id="setD">
 <summary><h2>Einstellungen</h2><small id="setNow"></small></summary>
 <div class="ctl" id="ctl">
-<div class="step" id="walk"><span>Fußweg</span><button data-d="-1" aria-label="Fußweg eine Minute kürzer">−</button><output id="walkO"></output><button data-d="1" aria-label="Fußweg eine Minute länger">+</button></div>
+<div class="step" id="walk"><span id="walkN">Fußweg</span><button id="walkM" data-d="-1" aria-label="Fußweg eine Minute kürzer">−</button><output id="walkO"></output><button id="walkP" data-d="1" aria-label="Fußweg eine Minute länger">+</button></div>
 <div class="step" id="chg"><span>Umstieg mind.</span><button data-d="-1" aria-label="Mindestumstieg eine Minute kürzer">−</button><output id="chgO"></output><button data-d="1" aria-label="Mindestumstieg eine Minute länger">+</button></div>
 </div>
 </details></section>
@@ -90,6 +90,6 @@
 </div>
 </details></footer>
 <noscript>Diese Seite braucht JavaScript.</noscript>
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

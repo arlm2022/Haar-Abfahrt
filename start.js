@@ -3,13 +3,13 @@
 // app.js übernimmt die Antworten. Weichen die Adressen dort ab, fragt es einfach selbst.
 window.haarStart = {at: Date.now()};
 let ruhe = false;                              // Nachtpause laut Fahrplan (von app.js gemerkt): keine Abfahrten abfragen
-// Damit beim Laden nichts springt: ohne Fußweg und auf der Rückfahrt ist die Strecke kürzer. Abends kommt oft keine weitere Verbindung,
+// Damit beim Laden nichts springt: ohne Fußweg ist die Strecke kürzer. Abends kommt oft keine weitere Verbindung,
 // dann erscheint alles unter der Strecke erst, wenn das feststeht, spätestens nach 3 Sekunden.
 {
   const C = document.documentElement.classList, h = parseInt(new Intl.DateTimeFormat('de-DE', {timeZone: 'Europe/Berlin', hour: 'numeric', hourCycle: 'h23'}).format(Date.now()), 10);
   let o; try { o = JSON.parse(localStorage.getItem('haar-abfahrt')); } catch { /* nichts gespeichert */ }
   try { ruhe = JSON.parse(localStorage.getItem('haar-abfahrt-ruhe'))[(['m', 'p', 'v'].includes(o?.dir) ? o.dir : 'm') + (o?.back === true ? 1 : 0)].some(([a, b]) => a <= Date.now() && Date.now() < b); } catch { /* nichts gemerkt */ }
-  C.toggle('kurz', !!o?.back || o?.walk?.['de:09184:2165'] == null);
+  C.toggle('kurz', o?.walk?.['de:09184:2165'] == null && !(o?.back === true && o.walk?.[{p: 'de:09162:10', v: 'de:09175:4010'}[o.dir] ?? 'de:09162:1'] != null));
   if (h >= 20 || h < 4) { C.add('spaet'); setTimeout(() => C.remove('spaet'), 3000); }
 }
 if (!document.hidden && !ruhe) for (const s of ['de:09184:2165&limit=30&transportTypes=REGIONAL_BUS', 'de:09184:2140&limit=30&transportTypes=SBAHN']) {
