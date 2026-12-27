@@ -57,7 +57,9 @@ button{font:inherit;color:inherit;min-height:44px;border-radius:10px;cursor:poin
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{border:0;flex:1 1 auto;min-width:min-content;min-height:48px;padding:6px 8px;font-size:17px;font-weight:600;line-height:1.2;color:var(--on);background:var(--lift)}
 .seg [aria-pressed=true]{background:var(--sel);color:var(--sel-ink)}
-#dir button{min-height:44px}
+/* Alle Ziele in einer Zeile: auf dem Handy mit Kurznamen, mit etwas Reserve für breitere Schriften */
+#dir{gap:3px}#dir button{min-height:44px;padding-inline:2px;font-size:15px;white-space:nowrap}.lang{display:none}
+@media(min-width:640px){#dir{gap:6px}#dir button{padding-inline:8px;font-size:17px}.lang{display:inline}.knapp{display:none}}
 .way{gap:0}.way button{flex-basis:0;min-height:44px;background:none;border-radius:0;border-bottom:2px solid var(--line);font-weight:400}
 .way [aria-pressed=true]{background:none;color:var(--on);font-weight:700;border-bottom:4px solid var(--on);padding-bottom:4px}
 
@@ -189,7 +191,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 @media(max-width:350px){
 .row{grid-template-columns:minmax(3.9em,auto) minmax(0,1fr) auto;gap:4px 6px}.row .ln{min-width:36px;padding-inline:4px}
 .track li{padding-left:28px}.track b{font-size:23px}.track li>span{font-size:16px}
-.seg button{font-size:16px;padding-inline:5px}.stand{font-size:13px}#date{white-space:nowrap}.clock{font-size:25px}.wx svg{width:26px;height:26px}.wx b{font-size:18px}#ref{width:40px}.now{gap:7px}
+.seg button{font-size:16px;padding-inline:5px}#dir button{font-size:13.5px;padding-inline:2px}.stand{font-size:13px}#date{white-space:nowrap}.clock{font-size:25px}.wx svg{width:26px;height:26px}.wx b{font-size:18px}#ref{width:40px}.now{gap:7px}
 .strip button{font-size:13px}.strip small{font-size:13px}
 }
 @media(max-width:720px){dialog{width:100%;margin:auto 0 0;border-radius:18px 18px 0 0}.dlg{padding:20px 16px calc(24px + env(safe-area-inset-bottom))}.w{padding-inline:16px}}
@@ -199,7 +201,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .lade #track,.kurz .lade #track{min-height:110px}.um .lade #track,.um.kurz .lade #track{min-height:131px}
 .now{gap:16px}.stand{font-size:14px}#wxn{display:block;font-size:14px}#wxn i{font-style:normal}
 #ref{width:auto;margin:0;padding:0 14px;background:var(--lift)}#refT{position:static;width:auto;height:auto;clip-path:none}
-.bar{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:14px}.seg button{padding-inline:18px;white-space:nowrap}.way button{flex-basis:auto}.ctl{max-width:420px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:14px}.seg button{padding-inline:18px;white-space:nowrap}#dir button{padding-inline:12px}.way button{flex-basis:auto}.ctl{max-width:420px}
 .inc{width:fit-content;max-width:100%}.warn{width:fit-content}.inc.plan{width:100%}
 .go h1{font-size:clamp(40px,7vw,76px)}
 #track{display:flex;margin:26px 0 0}
