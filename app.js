@@ -432,6 +432,7 @@ const change = ({x}) => x < KNAPP ? `<span class="late">Knapper Umstieg, ${x} Mi
 
 const grund = t => t.info ? `<em class="why">${esc(t.info)}</em>` : '';
 
+const trenn = s => esc(s).replace('kircherstraße', 'kircher&shy;straße');   // Trennstelle für schmale Spalten
 // mehr: aufgeklappte Verbindung, je Fahrt mit Planzeit, Fahrzeit und Datenquelle
 function trackHtml(c, mehr) {
   const z = arrival(c), w = walk(), {A} = c, F = stufen(c);
@@ -439,9 +440,9 @@ function trackHtml(c, mehr) {
   const leg = (t, to, ca) => mehr ? `<em class="leg">${[t.late && `geplant ${hm(t.p)}`, to && `${ca || ''}${minute(to) - minute(t.d)} Min Fahrt`, src(t.live, at, old && !t.plan)].filter(Boolean).join(', ')}</em>` : '';
   const small = mehr && !S.back ? (A.late ? `<span class="late">${lateMin(A)}</span>` : '') : A.small, end = mehr ? '' : `<small>${connSrc(c)}</small>`;
   return (w == null ? '' : `<li class="gap weg"><b>${c.A.ca ? '<small>ca.</small>' : ''}${hm(c.leave)}</b><span class="los">${goText(c.A.d)}</span><small>${w} Min zu Fuß</small></li>`) +
-    F.map(({t, a, ca, ort, x}, i) => `<li class="l${esc(t.line)}"><b>${t.ca ? '<small>ca.</small>' : ''}${hm(t.d)}</b><span>${i ? t.name : esc(t.name)}</span><small>${badge(t.line)} ${i ? t.small : small}</small>${i < F.length - 1 ? leg(t, a, t.ca || ca) : leg(t, z?.t, z?.ca)}${grund(t)}</li>` +
+    F.map(({t, a, ca, ort, x}, i) => `<li class="l${esc(t.line)}"><b>${t.ca ? '<small>ca.</small>' : ''}${hm(t.d)}</b><span>${i ? t.name : trenn(t.name)}</span><small>${badge(t.line)} ${i ? t.small : small}</small>${i < F.length - 1 ? leg(t, a, t.ca || ca) : leg(t, z?.t, z?.ca)}${grund(t)}</li>` +
       (ort ? `<li class="gap"><b>${ca ? '<small>ca.</small>' : ''}${hm(a)}</b><span>${ort}</span><small>${change({x})}</small></li>` : '')).join('') +
-    (z ? `<li><b>${z.ca ? '<small>ca.</small>' : ''}${hm(z.t)}</b><span>${z.name}</span>${end}</li>`
+    (z ? `<li><b>${z.ca ? '<small>ca.</small>' : ''}${hm(z.t)}</b><span>${trenn(z.name)}</span>${end}</li>`
        : `<li><b>–</b><span>Endet in ${esc(c.s.end || c.s.to)}</span>${end}</li>`);
 }
 // Weitere Verbindungen: Antippen zeigt die ganze Strecke, immer nur eine ist offen
