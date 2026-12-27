@@ -50,14 +50,17 @@ try {
   if (Object.hasOwn(DIRS, o.dir)) S.dir = o.dir;
   S.back = o.back === true;
   if (intIn(o.change, 1, 15)) S.change = o.change;
-  if (intIn(o.walk?.[START.id], 0, 60)) S.walk[START.id] = o.walk[START.id];
+  for (const id of [START.id, ...Object.values(DIRS).map(z => z.ziel)]) if (intIn(o.walk?.[id], 0, 60)) S.walk[id] = o.walk[id];
   for (const id of [START.id, HAAR]) {     // Fahrzeit der 241 ab dieser Haltestelle
     const r = o.ride?.[id];
     if (r && intIn(r.min, 1, 90) && r.at > 0) S.ride[id] = {min: r.min, at: r.at};
   }
 } catch { /* Speicher gesperrt oder kaputt: ohne gespeicherte Einstellungen weiter */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* egal */ } };
-const walk = () => S.walk[START.id] ?? null;
+// Fußweg zum ersten Halt. Auf der Rückfahrt hat jeder Ort seinen eigenen; solange er nicht eingestellt ist, gilt der der Hinfahrt.
+const walkId = () => S.back ? DIRS[S.dir].ziel : START.id;
+const walk = () => S.walk[walkId()] ?? S.walk[START.id] ?? null;
+const vorlauf = () => walk() == null ? 0 : walk() + 1;   // Minuten vor der Abfahrt, zu denen man losgeht: Fußweg + 1 Min Reserve
 
 // ---------- Daten laden ----------
 const MVG = 'https://www.mvg.de/api/bgw-pt/v3/';
@@ -250,7 +253,7 @@ function connect(b, ride) {
   }
   // Verlust durch die S-Bahn (nicht durch einen verspäteten Bus): so viel später als laut Fahrplan geht es weiter
   const lost = cut(s) ? Infinity : plan && (plan.off || cut(plan) || plan.late >= LOST) ? s.d - plan.p : 0;
-  return {b, s, a, lost, x: minute(s.d) - minute(a), leave: b.d - ((walk() ?? 0) + (walk() == null ? 0 : 1)) * MIN, why, live: b.live && s.live,
+  return {b, s, a, lost, x: minute(s.d) - minute(a), leave: b.d - vorlauf() * MIN, why, live: b.live && s.live,
     A: {...b, name: START.name, small: b.late ? `<span class="late">${lateMin(b)}</span>` : `${ride} Min Fahrt`},
     B: {...s, name: gleis(s) || 'Abfahrt', small: `${s.late ? `<span class="late">${lateMin(s)}</span> ` : ''}nach ${esc(s.end || s.to)}`}};
 }
@@ -283,18 +286,19 @@ function origin(t) {
   if (L.length && !L[0].plan && p < L.at(-1).p - 2 * MIN) return null;
   return {...t, p, d: p, late: 0, live: false, off: t.off, g: null, ca: plan ? '' : 'ca. '};
 }
+const zuFuss = ({o}) => minute(o.d) - vorlauf() >= minute(Date.now());   // S-Bahn, die man zu Fuß noch erreicht
 // Zu jeder 241 die späteste S-Bahn, die sie erreicht
 function connectBack(b, trains) {
   // Reichen die Zugdaten nicht bis zu dieser 241, ist die späteste S-Bahn nicht bekannt
   if (!trains.some(x => x.aPlan + S.change * MIN > b.p)) return {why: ''};
-  const need = S.change * MIN, L = trains.filter(({t, o}) => minute(o.d) >= minute(Date.now()));
+  const need = S.change * MIN, L = trains.filter(zuFuss);
   const ok = L.filter(({t, o, a}) => !t.off && !o.off && a + need <= b.d && b.d - a <= HOUR);
   const pick = (X, k) => X.reduce((m, x) => !m || k(x) > k(m) ? x : m, null);
   const best = pick(ok, x => x.o.d), plan = pick(L.filter(x => x.aPlan + need <= b.p && b.p - x.aPlan <= HOUR), x => x.o.p);
   const why = plan && plan !== best && (!best || plan.o.p > best.o.p) ? `Die ${plan.t.line} um ${hm(plan.o.p)} ${plan.o.cut && !plan.t.off ? `fährt nur bis ${plan.o.cut}` : plan.t.off || plan.o.off ? 'fällt aus' : `erreicht die 241 um ${hm(b.p)} nicht`}.` : '';
   if (!best) return {why, bad: !!plan && (plan.t.off || plan.o.off || plan.t.late > 0)};
   const {t, o, a} = best, z = DIRS[S.dir];
-  return {b, s: t, a, x: minute(b.d) - minute(a), why, live: b.live && t.live && o.live,
+  return {b, s: t, a, x: minute(b.d) - minute(a), leave: o.d - vorlauf() * MIN, why, live: b.live && t.live && o.live,
     A: {...o, line: t.line, info: o.info || t.info, name: z.name, small: [o.late ? `<span class="late">${lateMin(o)}</span>` : '', gleis(o)].filter(Boolean).join(', ')},
     B: {...b, g: null, name: 'Abfahrt', small: `${b.late ? `<span class="late">${lateMin(b)}</span> ` : ''}nach ${esc(b.to.split(',')[0])}`},
     end: {t: b.end.d, ca: '', name: START.name, kurz: START.name}};
@@ -311,7 +315,7 @@ function renderBack() {
   // Fährt dieselbe S-Bahn schon zu einer früheren 241, ist die spätere uninteressant
   C.forEach((x, n) => { if (x.c?.s && C.slice(0, n).some(y => y.c?.s === x.c.s)) x.c = {why: ''}; });
   const i = C.findIndex(x => x.c?.s), first = C[i]?.c;
-  const soon = trains.find(x => !x.t.off && !x.o.off && minute(x.o.d) >= minute(now));
+  const soon = trains.find(x => !x.t.off && !x.o.off && zuFuss(x));
   const day = t => `${F.day.format(t) === F.day.format(now) ? '' : F.wd.format(t) + ' '}um ${hm(t)}`;
   const list = n => { const L = C.slice(n).filter(x => x.b.off || x.c.s).slice(0, 4); shown.push(...L.filter(x => x.c).map(x => x.c.s)); return L; };
   const vorl = far(first) && open([...active(), later]), zug = soon ? ` Nächste S-Bahn zu Haar (S): ${soon.t.line} um ${soon.o.ca || ''}${hm(soon.o.d)} ab ${z.name}.` : '';
@@ -328,7 +332,8 @@ function renderBack() {
     headline('Keine 241 erreichbar', (next ? `Die nächste 241 ab Haar (S) fährt ${day(next.d)}.` : B.length ? 'Alle gemeldeten Fahrten ab Haar (S) fallen aus.' : 'Zurzeit sind ab Haar (S) keine Fahrten gemeldet.') + zug);
     return {first: null, rest: list(0)};
   }
-  const A = first.A, m = left(A.d), skip = C.slice(0, i);
+  // Eine ausgefallene 241, deren S-Bahn man zu Fuß ohnehin nicht mehr erreicht, wird nicht erwähnt
+  const A = first.A, m = left(A.d), skip = C.slice(0, i).filter(x => !x.b.off || walk() == null || connectBack({...x.b, off: false, d: x.b.p}, trains).s);
   headline(m <= 0 ? `${A.line} fährt jetzt` : `${A.line} in ${span(m)}`,
     skip.map(x => x.b.off ? `241 um ${hm(x.b.p)} fällt aus. ` : x.c.why && x.c.why + ' ').join('') + (first.why || '') + (vorl ? VORL : ''));
   shown = [first.s];
@@ -349,11 +354,11 @@ const grund = t => t.info ? `<em class="why">${esc(t.info)}</em>` : '';
 
 // mehr: aufgeklappte Verbindung, je Fahrt mit Planzeit, Fahrzeit und Datenquelle
 function trackHtml(c, mehr) {
-  const z = arrival(c), w = S.back ? null : walk(), {A, B} = c;
+  const z = arrival(c), w = walk(), {A, B} = c;
   const at = standAt(), old = active().some(dated);
   const leg = (t, to, ca) => mehr ? `<em class="leg">${[t.late && `geplant ${hm(t.p)}`, to && `${ca || ''}${minute(to) - minute(t.d)} Min Fahrt`, src(t.live, at, old && !t.plan)].filter(Boolean).join(', ')}</em>` : '';
   const small = mehr && !S.back ? (A.late ? `<span class="late">${lateMin(A)}</span>` : '') : A.small, end = mehr ? '' : `<small>${connSrc(c)}</small>`;
-  return (w == null ? '' : `<li class="gap weg"><b>${hm(c.leave)}</b><span class="los">${goText(c.A.d)}</span><small>${w} Min zu Fuß</small></li>`) +
+  return (w == null ? '' : `<li class="gap weg"><b>${c.A.ca ? '<small>ca.</small>' : ''}${hm(c.leave)}</b><span class="los">${goText(c.A.d)}</span><small>${w} Min zu Fuß</small></li>`) +
     `<li class="l${esc(A.line)}"><b>${A.ca ? '<small>ca.</small>' : ''}${hm(A.d)}</b><span>${esc(A.name)}</span><small>${badge(A.line)} ${small}</small>${leg(A, c.a, A.ca)}${grund(A)}</li>` +
     `<li class="gap"><b>${hm(c.a)}</b><span>Haar (S)</span><small>${change(c)}</small></li>` +
     `<li class="l${esc(B.line)}"><b>${hm(B.d)}</b><span>${B.name}</span><small>${badge(B.line)} ${B.small}</small>${leg(B, z?.t, z?.ca)}${grund(B)}</li>` +
@@ -367,7 +372,7 @@ function connRow(b, c) {
   if (b.off) return `<li class="off">${tap}<span class="t">${hm(b.p)}${dayNote(b.p)}</span><span class="m">${badge('241')}<span class="note">${S.back ? 'Ab Haar (S), fällt aus' : 'Fällt aus'}</span></span><span class="r"><span class="an"></span></span></button>` +
     (on ? `<div class="mehr"><p><b>Die 241 um ${hm(b.p)} ab ${S.back ? 'Haar (S)' : START.name} nach ${esc(b.to.split(',')[0])} fällt aus.</b></p><p>${b.info ? `Grund: ${esc(b.info)}` : 'Einen Grund meldet die MVG nicht.'}</p></div>` : '') + '</li>';
   const z = arrival(c), {A, B} = c;
-  return `<li>${tap}<span class="t">${A.ca ? '<i>ca.</i> ' : ''}${hm(A.d)}${lateTxt(A)}${dayNote(A.d)}${S.back || walk() == null ? `<small>${inMin(A.d)}</small>` : `<small>los ${hm(c.leave)}</small>`}</span>` +
+  return `<li>${tap}<span class="t">${A.ca ? '<i>ca.</i> ' : ''}${hm(A.d)}${lateTxt(A)}${dayNote(A.d)}${walk() == null ? `<small>${inMin(A.d)}</small>` : `<small>los ${hm(c.leave)}</small>`}</span>` +
     `<span class="m">${badge(A.line)}<span class="to" aria-hidden="true">→</span>${badge(B.line)}<span>${hm(B.d)}${lateTxt(B)}</span><small>${B.g == null ? '' : gleis(B) + ', '}${change(c)}</small>${c.s.info ? `<small>${esc(c.s.info)}</small>` : ''}${c.why ? `<small>${esc(c.why)}</small>` : ''}</span>` +
     `<span class="r"><span class="an">${z ? z.ca + hm(z.t) : ''}</span><small>${connSrc(c)}</small></span></button>` +
     (on ? `<ol class="track mehr" role="list" aria-label="Verbindung um ${hm(A.d)} Uhr">${trackHtml(c, true)}</ol>` : '') + '</li>';
@@ -486,7 +491,7 @@ function route(r) {
   return {legs, rides, dep: rides[0].d - legs.slice(0, n).reduce((s, l) => s + l.foot, 0), arr: t, live: rides.every(x => x.live)};
 }
 function routesNow() {
-  const res = w => minute(w.dep) - (S.back || walk() == null ? 0 : walk() + 1) >= minute(Date.now());
+  const res = w => minute(w.dep) - vorlauf() >= minute(Date.now());
   const R = arr(ALT.get(altKey())?.data).map(route).filter(w => w && res(w)).sort((x, y) => x.arr - y.arr || y.dep - x.dep || x.rides.length - y.rides.length);
   // Wer später losfährt und nicht später ankommt, gewinnt
   return R.filter((w, i) => !R.some((v, j) => v !== w && v.dep >= w.dep && v.arr <= w.arr && (v.dep > w.dep || v.arr < w.arr || v.rides.length < w.rides.length || v.rides.length === w.rides.length && j < i)));
@@ -497,7 +502,7 @@ async function askAlt(force) {
   ALT.set(k, q);
   if (q.busy || now - q.tried < MIN || now < q.next && !force) return;
   q.busy = true; q.tried = now;
-  const z = DIRS[S.dir].ziel, at = now + (S.back || walk() == null ? 0 : walk() + 1) * MIN;
+  const z = DIRS[S.dir].ziel, at = now + vorlauf() * MIN;
   try {
     const d = await getJson(`${MVG}routes?originStationGlobalId=${S.back ? z : START.id}&destinationStationGlobalId=${S.back ? START.id : z}&routingDateTime=${encodeURIComponent(new Date(at).toISOString())}&routingDateTimeIsArrival=false&transportTypes=${altArt === 'b' ? 'SBAHN,' : ''}UBAHN,TRAM,BUS,REGIONAL_BUS,BAHN`);
     if (!Array.isArray(d)) throw new Error('unerwartete Antwort');
@@ -508,8 +513,8 @@ async function askAlt(force) {
 const wohin = x => esc(x.line === '241' ? x.dest.split(',')[0] : x.dest);
 const wege = n => n ? `${n} Umstieg${n > 1 ? 'e' : ''}` : 'Ohne Umstieg';
 function altTrack(r) {
-  const w = S.back ? null : walk(), at = ALT.get(altKey()), old = dated(at), L = r.legs;
-  let h = w == null ? '' : `<li class="gap weg"><b>${hm(r.dep - (w + 1) * MIN)}</b><span class="los">${goText(r.dep)}</span><small>${w} Min zu Fuß</small></li>`;
+  const w = walk(), at = ALT.get(altKey()), old = dated(at), L = r.legs;
+  let h = w == null ? '' : `<li class="gap weg"><b>${hm(r.dep - vorlauf() * MIN)}</b><span class="los">${goText(r.dep)}</span><small>${w} Min zu Fuß</small></li>`;
   let t = r.dep, ort = '';                   // ort: Name des Halts, an dem man gerade steht
   L.forEach((l, i) => {
     if (!l.line) {
@@ -527,7 +532,7 @@ function altTrack(r) {
 function altRow(r, sArr) {
   const k = ['alt', altKey(), ...r.rides.map(x => x.line + x.p)].join(), on = k === openRow, one = r.rides[0], q = ALT.get(altKey());
   const diff = sArr == null ? '' : minute(sArr) - minute(r.arr);
-  return `<li><button class="row" data-k="${esc(k)}" aria-expanded="${on}"><span class="t">${hm(r.dep)}${one.late && r.dep === one.d ? lateTxt(one) : ''}${dayNote(r.dep)}${S.back || walk() == null ? `<small>${inMin(r.dep)}</small>` : `<small>los ${hm(r.dep - (walk() + 1) * MIN)}</small>`}</span>` +
+  return `<li><button class="row" data-k="${esc(k)}" aria-expanded="${on}"><span class="t">${hm(r.dep)}${one.late && r.dep === one.d ? lateTxt(one) : ''}${dayNote(r.dep)}${walk() == null ? `<small>${inMin(r.dep)}</small>` : `<small>los ${hm(r.dep - vorlauf() * MIN)}</small>`}</span>` +
     `<span class="m">${r.rides.map(badgeAlt).join('<span class="to" aria-hidden="true">→</span>')}<small>${wege(r.rides.length - 1)}, ${r.legs[0].line ? '' : `zu Fuß bis ${esc(one.from)}, `}${esc(one.line)} nach ${wohin(one)}</small></span>` +
     `<span class="r"><span class="an"><span class="sr">Ankunft </span>${hm(r.arr)}</span>${diff ? `<small>${Math.abs(diff)} Min ${diff > 0 ? 'früher' : 'später'}</small>` : ''}<small>${src(r.live, q.at, dated(q))}</small></span></button>` +
     (on ? `<ol class="track mehr" role="list" aria-label="Weg um ${hm(r.dep)} Uhr">${altTrack(r)}</ol>` : '') + '</li>';
@@ -627,7 +632,7 @@ function lastConn() {
   for (let n = i; n >= Math.max(0, i - 2) && !last; n--) { last = pair(B[n]); if (last === undefined) return null; }
   if (i >= 0 && !last) return null;
   const klar = probe && bus.sure && !(S.back && open([...active(), later]));               // bis dahin nur vorab fragen, nichts anzeigen
-  if (last && minute(last.dep) >= minute(now)) return klar ? {last} : null;
+  if (last && minute(last.dep) - (S.back ? vorlauf() : 0) >= minute(now)) return klar ? {last} : null;
   for (let n = i + 1; n < Math.min(B.length, i + 4) && !morgen; n++) { morgen = pair(B[n]); if (morgen === undefined) return null; }
   return morgen && klar ? {morgen} : null;
 }
@@ -712,7 +717,7 @@ $('warn').onclick = $('mild').onclick = () => {
 const nr = t => esc(t).replace(/\b(241|S4|S6)\b/g, '<span class="nr l$1">$1</span>');
 const headline = (h, p, go = '') => { $('goh').innerHTML = nr(h); $('gop').innerHTML = (go && `<b class="los">${esc(go)}.</b> `) + nr(p); $('gop').hidden = !go && !p; };
 const lead = dep => left(dep) <= 0 ? '241 fährt jetzt' : `241 in ${span(left(dep))}`;
-const goText = dep => { if (walk() == null) return ''; const m = left(dep) - walk() - 1; return m <= 0 ? 'Jetzt losgehen' : `In ${span(m)} losgehen`; };
+const goText = dep => { if (walk() == null) return ''; const m = left(dep) - vorlauf(); return m <= 0 ? 'Jetzt losgehen' : `In ${span(m)} losgehen`; };
 // Fahrten, die man zu Fuß noch erreicht (Fußweg + 1 Min Reserve)
 const rowsHtml = {};
 const rowOf = k => [...document.querySelectorAll('.row')].find(b => b.dataset.k === k);
@@ -723,7 +728,7 @@ function setRows(id, h) {                     // nur bei Änderungen neu schreib
   rowsHtml[id] = h; $(id).innerHTML = h;
   if (f) rowOf(f)?.focus({preventScroll: true});
 }
-const reachable = f => (bus.data || []).filter(b => f(b) && !b.sev && minute(b.off ? b.p : b.d) - (walk() == null ? 0 : walk() + 1) >= minute(Date.now()));
+const reachable = f => (bus.data || []).filter(b => f(b) && !b.sev && minute(b.off ? b.p : b.d) - vorlauf() >= minute(Date.now()));
 
 function render() {
   wahl();
@@ -735,10 +740,12 @@ function render() {
     b.setAttribute('aria-label', where(b.dataset.v));
   }
   for (const b of $('way').children) b.setAttribute('aria-pressed', (b.dataset.b === '1') === S.back);
+  const weg = S.back ? `Fußweg bis ${ort}` : 'Fußweg';
+  if ($('walkN').textContent !== weg) { $('walkN').textContent = weg; [['walkM', 'kürzer'], ['walkP', 'länger']].forEach(([id, t]) => $(id).setAttribute('aria-label', `${weg} eine Minute ${t}`)); }
   $('walkO').textContent = w == null ? 'offen' : w + ' Min'; $('chgO').textContent = S.change + ' Min';
   $('fpAt').textContent = fp.data ? `, abgerufen am ${datum(fp.data.abruf)}, Version ${fp.data.feed}, gültig bis ${datum(fp.data.A.reduce((m, x) => x.bis > m ? x.bis : m, ''))}` : '';
-  $('setNow').textContent = `Fußweg ${$('walkO').textContent}, Umstieg ${S.change} Min`;
-  $('walk').children[1].disabled = w == null || w <= 0;
+  $('setNow').textContent = `${weg} ${$('walkO').textContent}, Umstieg ${S.change} Min`;
+  $('walkM').disabled = w == null || w <= 0;
   shown = []; verlust = busVerlust = 0;
 
   if (wx.data && Date.now() - wx.at >= WX_MAX) { wx.data = null; wx.at = 0; }
@@ -806,7 +813,7 @@ function render() {
   askRoutes();
   document.body.classList.toggle('back', S.back);
   document.body.classList.toggle('lade', !first && ($('goh').textContent === 'Lädt …' || $('gop').textContent.endsWith('berechnet …')));   // hält den Platz frei
-  document.documentElement.classList.toggle('kurz', S.back || walk() == null);
+  document.documentElement.classList.toggle('kurz', walk() == null);
   if (!document.body.classList.contains('lade')) document.documentElement.classList.remove('spaet');
   if (!da && fahrtenDa()) setTimeout(poll);     // jetzt Wetter und Müllabfuhr
   document.documentElement.style.overflowAnchor = openRow || warnMoved ? 'none' : '';
@@ -1140,7 +1147,7 @@ function nachtKlar(first) {
 // ---------- Bedienung und Takt ----------
 $('walk').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  S.walk[START.id] = Math.min(60, Math.max(0, (walk() ?? 0) + +b.dataset.d)); save(); render();
+  S.walk[walkId()] = Math.min(60, Math.max(0, (walk() ?? 0) + +b.dataset.d)); save(); render();
 };
 $('chg').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
