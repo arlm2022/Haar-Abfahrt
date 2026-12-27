@@ -9,7 +9,7 @@
 /* Das Schild */
 --board:#0b2f9c;--on:#fff;--lift:#ffffff24;--line:#ffffff59;--ring:#12151c;--sel:#fff;--sel-ink:#12151c;--note:#fff;--note-ink:#12151c;--note-soft:#59606e;
 /* Linien, nur für Linien; --lx: alle anderen Linien */
---l241:#3a64f2;--s4:#d4002a;--s6:#007f4f;--lx:#4d5565;
+--l241:#3a64f2;--s4:#d4002a;--s6:#007f4f;--l54:#00616f;--u3:#b8500c;--u6:#0067ad;--lx:#4d5565;
 /* Zustände: orange = Zeit oder Gleis geändert, rot = Ausfall und Störung */
 --late:#a55200;--alarm:#b00020;
 /* Amtliche Warnungen: gelb, ab Stufe 3 rot */
@@ -57,6 +57,7 @@ button{font:inherit;color:inherit;min-height:44px;border-radius:10px;cursor:poin
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{border:0;flex:1 1 auto;min-width:min-content;min-height:48px;padding:6px 8px;font-size:17px;font-weight:600;line-height:1.2;color:var(--on);background:var(--lift)}
 .seg [aria-pressed=true]{background:var(--sel);color:var(--sel-ink)}
+#dir button{min-height:44px}
 .way{gap:0}.way button{flex-basis:0;min-height:44px;background:none;border-radius:0;border-bottom:2px solid var(--line);font-weight:400}
 .way [aria-pressed=true]{background:none;color:var(--on);font-weight:700;border-bottom:4px solid var(--on);padding-bottom:4px}
 
@@ -85,7 +86,7 @@ button{font:inherit;color:inherit;min-height:44px;border-radius:10px;cursor:poin
 .alt:focus{outline:0}.alt .row .m small{overflow-wrap:anywhere;-webkit-hyphens:auto;hyphens:auto}.alt h2{font-size:20px}.alt>p{font-size:16px;line-height:1.4;padding:4px 0 6px}.alt a{color:var(--act);font-weight:600;display:inline-block;padding-block:10px}
 .altb{border:2px solid var(--on);background:none;padding:6px 14px;margin-top:8px;font-weight:600}
 /* Platz für das, was gleich kommt, damit beim Laden nichts springt */
-.lade #track[hidden],.lade #sConn[hidden]{display:block!important;visibility:hidden}.lade #track{min-height:262px}.kurz .lade #track{min-height:201px}.lade #sConn{min-height:356px}
+.lade #track[hidden],.lade #sConn[hidden]{display:block!important;visibility:hidden}.lade #track{min-height:262px}.kurz .lade #track{min-height:201px}.um .lade #track{min-height:400px}.um.kurz .lade #track{min-height:350px}.lade #sConn{min-height:356px}
 .spaet main,.spaet footer{visibility:hidden}
 /* Der Hinweis liegt auf dem freien Platz der Strecke, die Zeile ist schon so hoch wie mit Liniennummer */
 .go{position:relative}.lade #gop{position:absolute;top:calc(100% + 4px);left:0;right:0}
@@ -111,6 +112,8 @@ button{font:inherit;color:inherit;min-height:44px;border-radius:10px;cursor:poin
 .top .late,.mehr .late{display:inline-block;background:var(--note);color:var(--late)!important;border-radius:5px;padding:0 5px;font-size:inherit}
 .track .why{margin:2px 0 0;color:var(--on)}
 .track .live{font-size:15px;font-weight:400}
+/* Drei Fahrten: lange Fahrtziele brechen neben der Liniennummer um, statt sie nach unten zu schieben */
+.um .track li[class^=l]>small{flex:1 1 0;min-width:5em}
 .alt .track li:not(.gap)>small{flex:1 0 100%;text-align:left;padding-left:calc(4.27em + 8px)}.alt .track .ln{display:inline-block;margin:2px 4px 2px 2px}
 #last{font-size:16px;line-height:1.4;margin-top:8px}#last.hot{width:fit-content;background:var(--note);color:var(--note-ink);font-weight:600;border-radius:8px;padding:7px 12px}#last[hidden]{display:none}
 .dlg article{border-top:1px solid var(--rule);padding:14px 0;overflow-wrap:anywhere}.dlg h3{margin:0;font-size:18px;line-height:1.35}
@@ -132,7 +135,7 @@ summary::after{content:"";position:absolute;right:6px;top:50%;width:9px;height:9
 .step output{min-width:58px;text-align:center;font-weight:600}
 
 .ln{display:inline-block;background:var(--c);color:var(--on);border-radius:7px;padding:1px 9px;font-size:16px;min-width:46px;text-align:center}
-.lx{--c:var(--lx)}.l241{--c:var(--l241)}.lS4{--c:var(--s4)}.lS6{--c:var(--s6)}
+.lx{--c:var(--lx)}.l241{--c:var(--l241)}.lS4{--c:var(--s4)}.lS6{--c:var(--s6)}.l54{--c:var(--l54)}.lU3{--c:var(--u3)}.lU6{--c:var(--u6)}
 
 .row .t{white-space:nowrap}.row .t small{white-space:normal}
 .row .ln{min-width:40px;padding-inline:6px;font-size:15px}
@@ -193,7 +196,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 
 /* Ab hier Platz für die Strecke in der Breite: Querformat und Computer */
 @media(min-width:721px){
-.lade #track,.kurz .lade #track{min-height:110px}
+.lade #track,.kurz .lade #track{min-height:110px}.um .lade #track,.um.kurz .lade #track{min-height:131px}
 .now{gap:16px}.stand{font-size:14px}#wxn{display:block;font-size:14px}#wxn i{font-style:normal}
 #ref{width:auto;margin:0;padding:0 14px;background:var(--lift)}#refT{position:static;width:auto;height:auto;clip-path:none}
 .bar{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:14px}.seg button{padding-inline:18px;white-space:nowrap}.way button{flex-basis:auto}.ctl{max-width:420px}
